@@ -11,9 +11,10 @@ import {
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
 
-const socket = io("https://chatui-socket-integration-1.onrender.com", {
-  transports: ["websocket"],
-});
+const socket = io(
+  process.env.REACT_APP_BACKEND_URL || "http://localhost:3001",
+  { transports: ["websocket"] }
+);
 
 export default function ChatUI() {
   const [messages, setMessages] = useState([]);

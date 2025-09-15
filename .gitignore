@@ -1,4 +1,6 @@
-<<<<<<< HEAD
+# ignore environment variables
+.env
+
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
@@ -162,4 +164,4 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
->>>>>>> 9756dd96de7946d9c2b6d472a52477875a39f151
+ 9756dd96de7946d9c2b6d472a52477875a39f151

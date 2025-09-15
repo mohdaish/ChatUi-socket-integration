@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
@@ -72,4 +72,4 @@ This section has moved here: [https://facebook.github.io/create-react-app/docs/t
 =======
 # ChatUi-socket-integration
 A demo of chatui
->>>>>>> 9756dd96de7946d9c2b6d472a52477875a39f151
+ 9756dd96de7946d9c2b6d472a52477875a39f151
