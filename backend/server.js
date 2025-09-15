@@ -20,4 +20,6 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => console.log("User disconnected:", socket.id));
 });
 
-httpServer.listen(3001, () => console.log("Socket server running on :3001"));
+const PORT = process.env.PORT || 3001;
+httpServer.listen(PORT, () => console.log(`Socket server running on :${PORT}`));
+
