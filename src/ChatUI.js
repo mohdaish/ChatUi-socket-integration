@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import io from "socket.io-client";
+// import io from "socket.io-client";
 import {
   Paperclip,
   Mic,
@@ -10,19 +10,20 @@ import {
   X,
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
+import axios from "axios";
 
-const socket = io(
-  process.env.REACT_APP_BACKEND_URL || "http://localhost:3001",
-  { transports: ["websocket"] }
-);
+const API_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:3001";
 
-export default function ChatUI() {
+// const socket = io(
+//   process.env.REACT_APP_BACKEND_URL || "http://localhost:3001",
+//   { transports: ["websocket"] }
+// );
+
+export default function ChatUI({ user, otherUser, onBack, socket }){
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const fileInputRef = useRef(null);
-
-  const [selfId, setSelfId] = useState(null); // ✅ only this
   const [recording, setRecording] = useState(false);
   const mediaRecorderRef = useRef(null);
   const audioChunks = useRef([]);
@@ -154,14 +155,16 @@ export default function ChatUI() {
     reader.onloadend = () => {
       const msg = {
         id: `${Date.now()}-${Math.random()}`,
-        audio: reader.result, // data URL
-        senderId: selfId, // <--- IMPORTANT: use selfId (your socket id)
-        time: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        senderId: user._id,
+      receiverId: otherUser._id,
+        message: "", // optional
+      audio: reader.result, // data URL
+      timestamp: new Date().toISOString(), 
       };
+       console.log("📤 Emitting audio message (bytes):",  reader.result.length, msg.id);
+    // socket.emit("chat_message", msg);
       socket.emit("chat_message", msg);
+      // setMessages((prev) => [...prev, msg]); 
     };
     reader.readAsDataURL(audioBlob);
 
@@ -178,42 +181,72 @@ export default function ChatUI() {
   };
 
   // --- Socket connection ---
-  useEffect(() => {
-    socket.on("connect", () => {
-      console.log("Connected socket.id:", socket.id);
-      setSelfId(socket.id); // ✅ save my id
-    });
+useEffect(() => {
+  socket.on("connect", () => {
+    console.log("Connected socket.id:", socket.id);
+    // ❌ no need to setSelfId here anymore
+  });
 
-    socket.on("chat_message", (msg) => {
-      setMessages((prev) => [...prev, msg]);
+  socket.on("chat_message", (msg) => {
+    console.log("📥 Recieved msg:", msg);
+    setMessages((prev) => {
+      const exists = prev.some((m) => {
+        if (m._id && msg._id) return m._id === msg._id;
+        if (m.id && msg.id) return m.id === msg.id;
+        return false;
+      });
+      if (exists) return prev;
+      return [...prev, msg];
     });
+  });
 
-    return () => {
-      socket.off("connect");
-      socket.off("chat_message");
-    };
-  }, []);
-  useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages]);
+  return () => {
+    socket.off("connect");
+    socket.off("chat_message");
+  };
+}, [socket]);
+useEffect(() => {
+  if (user?._id) {
+    socket.emit("join", user._id); // tell backend which user is online
+  }
+}, [user, socket]);
+
+useEffect(() => {
+  if (user && otherUser) {
+    axios.get(`${API_URL}/api/chats/${user._id}/${otherUser._id}`)
+      .then(res => setMessages(res.data))
+      .catch(err => console.error("❌ Load chat error:", err));
+  }
+}, [user, otherUser]);
+// --- Auto scroll to bottom when new message arrives ---
+useEffect(() => {
+  if (messagesEndRef.current) {
+    messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+  }
+}, [messages]);
+
 
   // --- Sending ---
   const handleSend = () => {
-    if (input.trim() === "") return;
-    const msg = {
-      id: `${Date.now()}-${Math.random()}`,
-      text: input,
-      senderId: selfId,
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
-    socket.emit("chat_message", msg);
-    setInput("");
+  if (!input.trim()) return;
+
+  const msg = {
+    id: `${Date.now()}-${Math.random()}`,
+    senderId: user._id,          // ✅ real logged-in user id
+    receiverId: otherUser._id,   // ✅ the user you’re chatting with
+    message: input,
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
   };
+
+
+  socket.emit("chat_message", msg);       // send to server
+  // setMessages((prev) => [...prev, msg]);  // show instantly in UI
+  setInput("");                           // clear input
+};
+
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -223,35 +256,61 @@ export default function ChatUI() {
     reader.onloadend = () => {
       const msg = {
         id: `${Date.now()}-${Math.random()}`,
-        senderId: selfId,
+        senderId: user._id,
+        receiverId: otherUser._id,
+        message: "",
         file: {
           name: file.name,
           type: file.type,
           data: reader.result,
         },
-        time: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+       timestamp: new Date().toISOString(),
       };
+
+      console.log("📤 Emitting file (bytes):", {
+      name: file.name,
+      type: file.type,
+      size: reader.result.length,
+      id: msg.id,
+    });
       socket.emit("chat_message", msg);
+      // setMessages((prev) => [...prev, msg]);
     };
     reader.readAsDataURL(file);
+     e.target.value = null;
   };
 
   return (
+    
     <div className="flex items-center justify-center h-screen bg-gray-100">
       <div className="w-80 h-[600px] bg-white shadow-lg rounded-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="relative bg-gradient-to-r from-blue-600 to-sky-500 text-white rounded-t-xl overflow-hidden">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-2">
+            <button
+  onClick={onBack}
+  className="
+    flex items-center gap-1
+    text-white text-sm font-medium
+    hover:text-gray-200
+    focus:outline-none focus:ring-2 focus:ring-white/40
+    transition
+  "
+  aria-label="Go back"
+>
+  <span className="text-lg">←</span>
+</button>
               <img
                 src="https://randomuser.me/api/portraits/women/81.jpg"
                 alt="profile"
                 className="w-10 h-10 rounded-full border-2 border-white"
               />
-              <h2 className="font-semibold text-lg">Hello there! 👋</h2>
+               {/* Show the other user's full name (fallback to Hello there if missing) */}
+              <h2 className="font-semibold text-lg">
+                {otherUser?.fullName ? otherUser.fullName : "Hello there! 👋"}
+              </h2>
+
             </div>
             <div className="flex items-center gap-3">
               <MoreVertical size={24} />
@@ -276,61 +335,80 @@ export default function ChatUI() {
           </div>
         </div>
 
-        {/* Messages */}
-        <div className="p-4 flex-1 overflow-y-auto space-y-3 bg-white">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex flex-col ${
-                msg.senderId === selfId ? "items-end" : "items-start"
-              }`}
-            >
-              <div
-                className={`px-4 py-2 rounded-lg text-sm max-w-[80%] ${
-                  msg.senderId === selfId
-                    ? "bg-blue-500 text-white rounded-br-none"
-                    : "bg-gray-200 text-gray-800 rounded-bl-none"
-                }`}
+       {/* Messages */}
+<div className="p-4 flex-1 overflow-y-auto space-y-3 bg-white">
+  {messages.map((msg) => {
+   
+    return(
+    <div
+      key={msg._id || msg.id}
+      
+      className={`flex flex-col ${
+        msg.senderId === user._id ? "items-end" : "items-start"
+      }`}
+      
+    >
+      
+      <div
+        className={`px-4 py-2 rounded-lg text-sm max-w-[80%] ${
+         msg.senderId?.toString() === user._id?.toString()
+            ? "bg-blue-500 text-white rounded-br-none"
+            : "bg-gray-200 text-gray-800 rounded-bl-none"
+        }`}
+      >
+        {/* ✅ Always show message */}
+        {msg.message && <span>{msg.message}</span>}
+
+        {/* ✅ Audio */}
+        {msg.audio && (
+          <audio controls src={msg.audio} className="w-40 mt-1" />
+        )}
+
+        {/* ✅ Files */}
+        {msg.file && (
+          <div className="mt-1">
+            {msg.file.type?.startsWith("image/") ? (
+              <img
+                src={msg.file.data}
+                alt={msg.file.name}
+                className="w-40 rounded-lg"
+              />
+            ) : msg.file.type?.startsWith("video/") ? (
+              <video
+                controls
+                src={msg.file.data}
+                className="w-40 rounded-lg"
+              />
+            ) : msg.file.type?.startsWith("audio/") ? (
+              <audio controls src={msg.file.data} className="w-40" />
+            ) : (
+              <a
+                href={msg.file.data}
+                download={msg.file.name}
+                className="text-blue-700 underline"
               >
-                {msg.text && <span>{msg.text}</span>}
+                {msg.file.name}
+              </a>
+            )}
+          </div>
+        )}
+      </div>
 
-                {msg.audio && (
-                  <audio controls src={msg.audio} className="w-40 mt-1" />
-                )}
+      {/* ✅ Fix timestamp */}
+      <span className="text-xs text-gray-400 mt-1">
+        {msg.timestamp
+    ? new Date(msg.timestamp).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : ""}
+      </span>
+    </div>
+    );
+})}
+  <div ref={messagesEndRef} />
+</div>
 
-                {msg.file && (
-                  <div className="mt-1">
-                    {msg.file.type.startsWith("image/") ? (
-                      <img
-                        src={msg.file.data}
-                        alt={msg.file.name}
-                        className="w-40 rounded-lg"
-                      />
-                    ) : msg.file.type.startsWith("video/") ? (
-                      <video
-                        controls
-                        src={msg.file.data}
-                        className="w-40 rounded-lg"
-                      />
-                    ) : msg.file.type.startsWith("audio/") ? (
-                      <audio controls src={msg.file.data} className="w-40" />
-                    ) : (
-                      <a
-                        href={msg.file.data}
-                        download={msg.file.name}
-                        className="text-blue-700 underline"
-                      >
-                        {msg.file.name}
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
-              <span className="text-xs text-gray-400 mt-1">{msg.time}</span>
-            </div>
-          ))}
-          <div ref={messagesEndRef} />
-        </div>
 
         {/* Input Area */}
        <div className="border-t p-2 bg-white relative">
