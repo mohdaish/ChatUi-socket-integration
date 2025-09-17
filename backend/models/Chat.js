@@ -23,7 +23,7 @@ const chatSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-ChatSchema.index(
+chatSchema.index(
   { senderId: 1, receiverId: 1, timestamp: 1 }
 );
 
