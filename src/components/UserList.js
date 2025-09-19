@@ -14,24 +14,17 @@ export default function UserList({ currentUser, onSelectUser, setMessages, onLog
       socket.emit("setOnline", currentUser._id);
     }
 
-    socket.on("onlineUsers", (users) => {
+    const handleUsers = (users) => {
+      console.log("📥 Received online users list:", users);
       setOnlineUsers(users.filter((u) => u._id !== currentUser._id));
-    });
+    };
+
+    socket.on("onlineUsers", handleUsers);
 
     return () => {
-      socket.off("onlineUsers");
+      socket.off("onlineUsers", handleUsers);
     };
   }, [currentUser]);
-  useEffect(() => {
-  socket.on("onlineUsers", (users) => {
-    console.log("📥 Received online users list:", users);
-    setOnlineUsers(users.filter((u) => u._id !== currentUser._id));
-  });
-
-  return () => {
-    socket.off("onlineUsers");
-  };
-}, [currentUser]);
 
 
   const handleSelectUser = async (user) => {
@@ -53,11 +46,7 @@ export default function UserList({ currentUser, onSelectUser, setMessages, onLog
     }
   };
 
-   const handleLogout = () => {
-  sessionStorage.removeItem("user");
-  setUser(null);
-  setPage("login");
-};
+   
 
   return (
     <div className="max-w-md mx-auto bg-white shadow-lg rounded-2xl overflow-hidden border">
@@ -65,7 +54,7 @@ export default function UserList({ currentUser, onSelectUser, setMessages, onLog
       <div className="flex justify-between items-center px-4 py-3 border-b bg-gray-50">
         <h3 className="text-lg font-semibold text-gray-700">Online Users</h3>
         <button
-          onClick={handleLogout}
+          onClick={onLogout}
           className="bg-red-500 hover:bg-red-600 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition"
         >
           Sign Out
