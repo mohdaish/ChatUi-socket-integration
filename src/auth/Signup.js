@@ -27,6 +27,7 @@ const API_URL = process.env.REACT_APP_BACKEND_URL;
         onChange={(e) => setFullName(e.target.value)}
       />
       <input
+       className="border p-2 rounded"
        placeholder="Email" 
        value={email}
        onChange={(e) => setEmail(e.target.value)}

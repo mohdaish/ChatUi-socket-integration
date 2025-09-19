@@ -22,6 +22,17 @@ export default function UserList({ currentUser, onSelectUser, setMessages, onLog
       socket.off("onlineUsers");
     };
   }, [currentUser]);
+  useEffect(() => {
+  socket.on("onlineUsers", (users) => {
+    console.log("📥 Received online users list:", users);
+    setOnlineUsers(users.filter((u) => u._id !== currentUser._id));
+  });
+
+  return () => {
+    socket.off("onlineUsers");
+  };
+}, [currentUser]);
+
 
   const handleSelectUser = async (user) => {
     onSelectUser(user);
@@ -42,11 +53,11 @@ export default function UserList({ currentUser, onSelectUser, setMessages, onLog
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("userId");
-    onLogout();
-  };
+   const handleLogout = () => {
+  sessionStorage.removeItem("user");
+  setUser(null);
+  setPage("login");
+};
 
   return (
     <div className="max-w-md mx-auto bg-white shadow-lg rounded-2xl overflow-hidden border">

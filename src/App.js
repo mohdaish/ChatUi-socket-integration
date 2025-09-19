@@ -16,15 +16,17 @@ function App() {
   const [selectedUser, setSelectedUser] = useState(null);
 
   // Auto login if token exists
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    const userId = localStorage.getItem("userId");
-    const fullName = localStorage.getItem("fullName");
-    if (token && userId) {
-      setUser({ _id: userId, fullName, token });
-      setPage("userlist"); // ✅ Go to userlist if already logged in
-    }
-  }, []);
+ useEffect(() => {
+  const storedUser = sessionStorage.getItem("user");
+  if (storedUser) {
+    const parsed = JSON.parse(storedUser);
+    setUser(parsed);
+    setPage("userlist");
+  } else {
+    setPage("login"); // always show login if no session
+  }
+}, []);
+
 
   useEffect(() => {
   if (user?._id) {
@@ -34,22 +36,20 @@ function App() {
 }, [user]);
 
 
-  const handleLogin = (userId, fullName, token) => {
-    localStorage.setItem("token", token);
-    localStorage.setItem("userId", userId);
-    localStorage.setItem("fullName", fullName);
+ const handleLogin = (userId, fullName, token) => {
+  const userObj = { _id: userId, fullName, token };
+  sessionStorage.setItem("user", JSON.stringify(userObj));
+  setUser(userObj);
+  setPage("userlist");
+};
 
-    setUser({ _id: userId, fullName, token });
-    setPage("userlist"); // ✅ After login, go to userlist
-  };
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("userId");
-    localStorage.removeItem("fullName");
-    setUser(null);
-    setPage("login"); // back to login
-  };
+  sessionStorage.removeItem("user");
+  setUser(null);
+  setPage("login");
+};
+
 
   const handleSelectUser = (otherUser) => {
     setSelectedUser(otherUser);

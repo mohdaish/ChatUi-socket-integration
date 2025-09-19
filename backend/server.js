@@ -57,7 +57,6 @@ const io = new Server(httpServer, {
 });
 
 // Socket.io logic
-// Socket.io logic
 io.on("connection", (socket) => {
   console.log("✅ User connected:", socket.id);
 
@@ -68,16 +67,23 @@ io.on("connection", (socket) => {
   });
 
   // When user logs in & sets online
-  socket.on("setOnline", async (userId) => {
-    try {
-      await User.findByIdAndUpdate(userId, { isOnline: true });
+ socket.on("setOnline", async (userId) => {
+  try {
+    console.log("🔌 setOnline for:", userId, "socket:", socket.id);
 
-      const users = await User.find({ isOnline: true }).select("fullName email _id");
-      io.emit("onlineUsers", users); // broadcast updated list
-    } catch (err) {
-      console.error("❌ Error in setOnline:", err);
-    }
-  });
+    await User.findByIdAndUpdate(userId, {
+      isOnline: true,
+      socketId: socket.id,   // ✅ save socket id
+    });
+
+    const users = await User.find({ isOnline: true }).select("fullName email _id isOnline");
+    io.emit("onlineUsers", users);
+  } catch (err) {
+    console.error("❌ Error in setOnline:", err);
+  }
+});
+
+
 
   // Chat message handling
   socket.on("chat_message", async (msg) => {
@@ -168,13 +174,26 @@ io.on("connection", (socket) => {
 
 
 
-  // On disconnect, mark offline
-  socket.on("disconnect", async () => {
-    console.log("User disconnected:", socket.id);
-    await User.findOneAndUpdate({ socketId: socket.id }, { isOnline: false });
-    const users = await User.find({ isOnline: true }).select("fullName email _id");
-    io.emit("onlineUsers", users);
-  });
+socket.on("disconnect", async () => {
+  console.log("⚠️ Disconnect:", socket.id);
+
+  const user = await User.findOneAndUpdate(
+    { socketId: socket.id },
+    { isOnline: false, socketId: null },
+    { new: true }
+  );
+
+  if (user) {
+    console.log(`❌ ${user.fullName} went offline`);
+  } else {
+    console.log("⚠️ No user found for disconnected socket:", socket.id);
+  }
+
+  const users = await User.find({ isOnline: true }).select("fullName email _id isOnline");
+  io.emit("onlineUsers", users);
+});
+
+
 });
 
 // Start server
