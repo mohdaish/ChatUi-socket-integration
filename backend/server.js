@@ -8,6 +8,7 @@ import authRoutes from "./routes/auth.js";
 import User from "./models/User.js";
 import Chat from "./models/Chat.js";
 import chatRoutes from "./routes/chat.js";
+import userRoutes from "./routes/userRoutes.js";
 // import { io } from "socket.io-client";
 
 // Load env vars
@@ -29,6 +30,7 @@ app.use(cors());
 app.use(express.json());
 app.use("/api", authRoutes);
 app.use("/api/chats", chatRoutes);
+app.use("/api/users", userRoutes);
 
 
 // ---- CORS ----
@@ -70,7 +72,7 @@ io.on("connection", (socket) => {
  socket.on("setOnline", async (userId) => {
   try {
     console.log("🔌 setOnline for:", userId, "socket:", socket.id);
-
+socket.join(userId.toString());
     await User.findByIdAndUpdate(userId, {
       isOnline: true,
       socketId: socket.id,   // ✅ save socket id
@@ -115,6 +117,7 @@ io.on("connection", (socket) => {
       message: message || null, // allow empty if file/audio
       audio: audio || null,
       file: file || null,
+      isRead: false,
     });
 
       await chat.save();
@@ -139,7 +142,14 @@ io.on("connection", (socket) => {
   filePresent: !!chat.file,
   fileSize: chat.file ? chat.file.length : 0,
 });
-
+try {
+  const recvUser = await User.findById(receiverId).select("socketId");
+  if (recvUser && recvUser.socketId) {
+    io.to(recvUser.socketId).emit("chat_message", payload);
+  }
+} catch (e) {
+  console.warn("Could not emit to receiver.socketId:", e);
+}
 
       // ✅ Send to both sender + receiver rooms
       io.to(receiverId.toString()).emit("chat_message", payload);
@@ -149,30 +159,6 @@ io.on("connection", (socket) => {
       console.error("❌ Error saving chat:", err);
     }
   });
-
-  // Handle disconnect
-  // socket.on("disconnect", async () => {
-  //   try {
-  //     // Mark user offline (find by room membership is cleaner in prod)
-  //     const user = await User.findOneAndUpdate(
-  //       { socketId: socket.id },
-  //       { isOnline: false },
-  //       { new: true }
-  //     );
-
-  //     if (user) {
-  //       const users = await User.find({ isOnline: true }).select("fullName email _id");
-  //       io.emit("onlineUsers", users);
-  //       console.log(`❌ User ${user._id} went offline`);
-  //     }
-  //   } catch (err) {
-  //     console.error("❌ Error in disconnect:", err);
-  //   }
-  // });
-
-
-
-
 
 socket.on("disconnect", async () => {
   console.log("⚠️ Disconnect:", socket.id);

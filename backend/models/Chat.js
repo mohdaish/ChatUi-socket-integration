@@ -7,7 +7,7 @@ const chatSchema = new mongoose.Schema(
     receiverId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
     // Text message (optional)
-    message: { type: String, default: "" },   // ⬅️ not required anymore
+    message: { type: String, default: "" },   
 
     // File attachment (optional)
     file: {
@@ -20,8 +20,10 @@ const chatSchema = new mongoose.Schema(
     audio: { type: String, default: null },
 
     timestamp: { type: Date, default: Date.now },
+    isRead: { type: Boolean, default: false },
   },
   { timestamps: true }
+  
 );
 chatSchema.index(
   { senderId: 1, receiverId: 1, timestamp: 1 }

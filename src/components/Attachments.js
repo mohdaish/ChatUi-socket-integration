@@ -1,0 +1,71 @@
+import { Download } from "lucide-react";
+import React from "react";
+
+function fileIcon(name) {
+  const ext = (name?.split(".").pop() || "").toLowerCase();
+  if (ext === "pdf") return "📄";
+  if (ext === "fig" || ext === "sketch") return "🎨";
+  if (ext === "zip" || ext === "rar") return "🗜️";
+  if (["png", "jpg", "jpeg", "gif", "svg"].includes(ext)) return "🖼️";
+  if (["mp4", "mov"].includes(ext)) return "🎞️";
+  if (["mp3", "wav"].includes(ext)) return "🎵";
+  if (ext === "js") return "🟨";
+  return "📁";
+}
+
+export default function Attachments({ messages = [] }) {
+  const media = messages.filter((m) => m.file && m.file.type?.startsWith("image/"));
+  const attachments = messages.filter((m) => m.file && !m.file.type?.startsWith("image/"));
+
+  return (
+    <div className="h-full flex flex-col">
+      <div className="p-4 border-b font-semibold text-lg">Media & Attachments</div>
+
+      <div className="p-4 overflow-y-auto">
+        <div>
+          <h4 className="font-medium mb-2">Media ({media.length})</h4>
+          <div className="grid grid-cols-1 gap-3">
+            {media.length ? (
+              media.map((m, i) => (
+                <img key={i} src={m.file.data} alt={m.file.name} className="w-full rounded-lg" />
+              ))
+            ) : (
+              <div className="text-sm text-gray-400">No media yet</div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <h4 className="font-medium mb-3">Attachments ({attachments.length})</h4>
+          <div className="space-y-2">
+            {attachments.length ? (
+              attachments.map((m, i) => (
+                <div key={i} className="flex items-center justify-between bg-white p-2 rounded-lg border">
+                  <div className="flex items-center gap-3">
+                    <div className="text-2xl">{fileIcon(m.file.name)}</div>
+                    <div>
+                      <div className="text-sm font-medium">{m.file.name}</div>
+                      <div className="text-xs text-gray-400">{m.file.type || ""}</div>
+                    </div>
+                  </div>
+                  <div>
+                    <a
+                     href={m.file.data} 
+                     download={m.file.name}
+                      className="text-sm text-gray-600 hover:text-black"
+                      title="Download"
+                      >
+                      <Download size={18} />
+                    </a>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-gray-400">No attachments</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
