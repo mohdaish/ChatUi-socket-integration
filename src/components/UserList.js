@@ -19,74 +19,89 @@ export default function UserList({
   const [allUsers, setAllUsers] = useState([]);
   const [lastMessages, setLastMessages] = useState({});
   const [unreadCounts, setUnreadCounts] = useState({});
-const [selectedUser, setSelectedUser] = useState(null);
+  const [selectedUser, setSelectedUser] = useState(null);
 
+  // --- Online users sync ---
   useEffect(() => {
     if (currentUser?._id) {
       socket.emit("setOnline", currentUser._id);
     }
 
     const handleUsers = (users) => {
-      console.log("📥 Received online users list:", users);
+      console.log("📡 onlineUsers received:", users);
       setOnlineUsers(users.filter((u) => u._id !== currentUser._id));
     };
 
     socket.on("onlineUsers", handleUsers);
-
-    return () => {
-      socket.off("onlineUsers", handleUsers);
-    };
+    return () => socket.off("onlineUsers", handleUsers);
   }, [currentUser]);
-useEffect(() => {
-  if (!currentUser?._id) return;
 
-  const handler = (msg) => {
-    // find the partner (other user in conversation)
-    const partnerId =
-      msg.senderId === currentUser._id ? msg.receiverId : msg.senderId;
-
-    // always update last message for preview + sorting
-    setLastMessages((prev) => ({ ...prev, [partnerId]: msg }));
-
-    // if it’s incoming
-    if (msg.senderId !== currentUser._id) {
-      if (!selectedUser || selectedUser._id !== msg.senderId) {
-        // not in this chat → unread++
-        setUnreadCounts((prev) => ({
-          ...prev,
-          [msg.senderId]: (prev[msg.senderId] || 0) + 1,
-        }));
-      } else {
-        // in open chat → mark read in DB and clear local unread
-        axios
-          .post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
-            senderId: msg.senderId,
-            receiverId: currentUser._id,
-          })
-          .catch((e) => console.error("markAsRead error:", e));
-
-        setUnreadCounts((prev) => {
-          const copy = { ...prev };
-          delete copy[msg.senderId];
-          return copy;
-        });
+  // --- Restore last opened chat on reload ---
+  useEffect(() => {
+    console.log("All users with lastMsg:", allUsers);
+    const savedChatId = localStorage.getItem("activeChat");
+    if (savedChatId && allUsers.length > 0) {
+      const user = allUsers.find((u) => u._id === savedChatId);
+      if (user) {
+        handleSelectUser(user);
       }
     }
-  };
+  }, [allUsers]);
 
-  socket.on("chat_message", handler);
-  return () => socket.off("chat_message", handler);
+  // --- Incoming socket messages ---
+  useEffect(() => {
+    if (!currentUser?._id) return;
 
-}, [currentUser, selectedUser]);
+    const handler = (msg) => {
+      const partnerId =
+        msg.senderId === currentUser._id ? msg.receiverId : msg.senderId;
 
+      const normalized = {
+        ...msg,
+        senderId: msg.senderId?.toString(),
+        receiverId: msg.receiverId?.toString(),
+        timestamp: msg.timestamp || msg.createdAt || new Date().toISOString(),
+      };
 
+      setLastMessages((prev) => ({
+        ...prev,
+        [partnerId?.toString()]: normalized,
+      }));
+
+      if (msg.senderId !== currentUser._id) {
+        if (!selectedUser || selectedUser._id !== msg.senderId) {
+          setUnreadCounts((prev) => ({
+            ...prev,
+            [msg.senderId]: (prev[msg.senderId] || 0) + 1,
+          }));
+        } else {
+          axios
+            .post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
+              senderId: msg.senderId,
+              receiverId: currentUser._id,
+            })
+            .catch((e) => console.error("markAsRead error:", e));
+
+          setUnreadCounts((prev) => {
+            const copy = { ...prev };
+            delete copy[msg.senderId];
+            return copy;
+          });
+        }
+      }
+    };
+
+    socket.on("chat_message", handler);
+    return () => socket.off("chat_message", handler);
+  }, [currentUser, selectedUser]);
+
+  // --- Fetch all users ---
   useEffect(() => {
     const fetchUsers = async () => {
       try {
         const res = await axios.get(
           `${process.env.REACT_APP_BACKEND_URL}/api/users`
         );
-        // exclude self
         setAllUsers(res.data.filter((u) => u._id !== currentUser._id));
       } catch (err) {
         console.error("❌ Error fetching users:", err);
@@ -94,92 +109,102 @@ useEffect(() => {
     };
     fetchUsers();
   }, [currentUser]);
-// fetch conversations on mount + whenever socket reconnects
-useEffect(() => {
-  if (!currentUser?._id) return;
 
-  const loadConversations = async () => {
-    try {
-      const res = await axios.get(
-        `${process.env.REACT_APP_BACKEND_URL}/api/chats/conversations/${currentUser._id}`
-      );
+  // --- Load conversations on mount / socket reconnect ---
+  useEffect(() => {
+    if (!currentUser?._id) return;
 
-      const lm = {};
-      const uc = {};
-      (res.data || []).forEach(c => {
-        const pid = c.partnerId.toString();
-        lm[pid] = c.lastMsg;
-        uc[pid] = c.unread || 0;
-      });
+    const loadConversations = async () => {
+      try {
+        const res = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/chats/conversations/${currentUser._id}`
+        );
 
-      setLastMessages(lm);
-      setUnreadCounts(uc);
+        const lm = {};
+        const uc = {};
+        (res.data || []).forEach((c) => {
+          const pid = c.partnerId?.toString();
+          const raw = c.lastMsg || {};
 
-      // also sync user list
-      const usersRes = await axios.get(`${process.env.REACT_APP_BACKEND_URL}/api/users`);
-      setAllUsers(usersRes.data.filter(u => u._id !== currentUser._id));
-    } catch (err) {
-      console.error("❌ Error loading conversations:", err);
-    }
-  };
+          const senderId = raw.senderId ? raw.senderId.toString() : null;
+          const receiverId = raw.receiverId ? raw.receiverId.toString() : null;
+          const timestamp = raw.timestamp || raw.createdAt || null;
 
-  loadConversations(); // run immediately
+          lm[pid] = { ...raw, senderId, receiverId, timestamp };
+          uc[pid] = c.unread || 0;
+        });
 
-  // 🔑 also run when socket reconnects
-  socket.on("connect", loadConversations);
+        setLastMessages(lm);
+        setUnreadCounts(uc);
 
-  return () => {
-    socket.off("connect", loadConversations);
-  };
-}, [currentUser]);
+        // also sync users again
+        const usersRes = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/users`
+        );
+        setAllUsers(usersRes.data.filter((u) => u._id !== currentUser._id));
+      } catch (err) {
+        console.error("❌ Error loading conversations:", err);
+      }
+    };
 
+    loadConversations();
+    socket.on("connect", loadConversations);
+    return () => socket.off("connect", loadConversations);
+  }, [currentUser]);
 
+  // --- Merge online, lastMsg, unread into user list ---
   const mergedUsers = allUsers
-    .map((u) => ({
-      ...u,
-      isOnline: onlineUsers.some((ou) => ou._id === u._id),
-      lastMsg: lastMessages[u._id] || null,
-      unread: unreadCounts[u._id] || 0,
-    }))
+    .map((u) => {
+      const uid = u._id?.toString();
+      return {
+        ...u,
+        isOnline: onlineUsers.some((ou) => ou._id?.toString() === uid),
+        lastMsg: lastMessages[uid] || lastMessages[u._id] || null,
+        unread: unreadCounts[uid] || unreadCounts[u._id] || 0,
+      };
+    })
     .sort((a, b) => {
       const tA = a.lastMsg ? new Date(a.lastMsg.timestamp).getTime() : 0;
       const tB = b.lastMsg ? new Date(b.lastMsg.timestamp).getTime() : 0;
-      return tB - tA; // recent first
+      return tB - tA;
     });
 
+  // --- When user selects a chat ---
   const handleSelectUser = async (user) => {
     onSelectUser(user);
     setSelectedUser(user);
 
-    // ✅ reset unread count for this user
+    // persist in localStorage
+    localStorage.setItem("activeChat", user._id);
+
     setUnreadCounts((prev) => {
       const copy = { ...prev };
       delete copy[user._id];
       return copy;
     });
 
-    // ✅ Build conversationId for consistent chat separation
-    const conversationId =
-      currentUser._id < user._id
-        ? `${currentUser._id}_${user._id}`
-        : `${user._id}_${currentUser._id}`;
-
     try {
       const res = await axios.get(
-        `${process.env.REACT_APP_BACKEND_URL}/api/chats/${conversationId}`
+        `${process.env.REACT_APP_BACKEND_URL}/api/chats/${currentUser._id}/${user._id}`
       );
+
       setMessages(res.data);
-      // ✅ mark messages as read when opening this chat
-await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
-  senderId: user._id,
-  receiverId: currentUser._id,
-});
+
+      await axios.post(
+        `${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`,
+        { senderId: user._id, receiverId: currentUser._id }
+      );
 
       if (res.data.length > 0) {
         const last = res.data[res.data.length - 1];
         setLastMessages((prev) => ({
           ...prev,
-          [user._id]: last,
+          [user._id]: {
+            ...last,
+            senderId: last.senderId?.toString(),
+            receiverId: last.receiverId?.toString(),
+            timestamp: last.timestamp || last.createdAt || null,
+          },
         }));
       }
     } catch (err) {
@@ -191,7 +216,6 @@ await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
     <div className="max-w-md mx-auto bg-white shadow-lg border">
       {/* Header */}
       <div className="px-4 py-3 border-b bg-white">
-        {/* Profile section */}
         <div className="flex items-center gap-3 mb-4">
           <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">
             {currentUser.fullName?.charAt(0).toUpperCase()}
@@ -202,7 +226,6 @@ await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
           </div>
         </div>
 
-        {/* Search bar */}
         <div className="relative">
           <input
             type="text"
@@ -233,10 +256,11 @@ await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
             <li
               key={user._id}
               onClick={() => handleSelectUser(user)}
-              className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50"
+              className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 ${
+                selectedUser?._id === user._id ? "bg-gray-100" : ""
+              }`}
             >
               <div className="flex items-center gap-3">
-                {/* Avatar */}
                 <div className="relative">
                   <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center font-bold text-gray-600">
                     {user.fullName?.charAt(0).toUpperCase()}
@@ -247,41 +271,47 @@ await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/chats/markAsRead`, {
                     }`}
                   ></span>
                 </div>
-                {/* Name + Last message */}
                 <div>
                   <p className="font-medium text-gray-800">{user.fullName}</p>
                   <p className="text-sm text-gray-500 truncate w-40">
-                    {user.lastMsg
-                      ? `${
-                          user.lastMsg.senderId === currentUser._id
-                            ? "You: "
-                            : ""
-                        }${user.lastMsg.message}`
-                      : "No messages yet"}
+                    {(() => {
+                       console.log("Rendering lastMsg:", user.lastMsg);
+                      const msg = user.lastMsg;
+                      if (!msg) return "No messages yet";
+
+                      const sentByMe =
+                        msg.senderId?.toString() === currentUser._id?.toString();
+
+                      const text = msg.message?.trim();
+                      if (text) return `${sentByMe ? "You: " : ""}${text}`;
+                      if (msg.file && (msg.file.name || msg.file.type))
+                        return `${
+                          sentByMe ? "You: " : ""
+                        }${msg.file.name || "Attachment"}`;
+                      if (msg.audio)
+                        return `${sentByMe ? "You: " : ""}Voice message`;
+
+                      return "No messages yet";
+                    })()}
                   </p>
-                  {user.unread > 0 && (
-    <span className="mt-1 inline-block bg-blue-500 text-white text-xs rounded-full px-2 py-0.5">
-      {user.unread} new
-    </span>
-  )}
                 </div>
               </div>
-              {/* Time */}
-                <div className="flex flex-col items-end">
-              <span className="text-xs text-gray-400">
-                {user.lastMsg
-                  ? new Date(user.lastMsg.timestamp).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
-                  : ""}
-              </span>
-               {user.unread > 0 && (
-      <span className="mt-1 bg-blue-500 text-white text-xs rounded-full px-2 py-0.5">
-        {user.unread}
-      </span>
-    )}
-    </div>
+              <div className="flex flex-col items-end">
+                <span className="text-xs text-gray-400">
+                  {user.lastMsg?.timestamp
+                    ? new Date(user.lastMsg.timestamp).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : ""}
+                </span>
+
+                {user.unread > 0 && (
+                  <span className="mt-1 bg-blue-500 text-white text-xs rounded-full px-2 py-0.5">
+                    {user.unread > 9 ? "9+" : user.unread}
+                  </span>
+                )}
+              </div>
             </li>
           ))}
         </ul>

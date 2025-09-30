@@ -1,5 +1,5 @@
 import { Download } from "lucide-react";
-import React from "react";
+import React, { useState } from "react";
 
 function fileIcon(name) {
   const ext = (name?.split(".").pop() || "").toLowerCase();
@@ -14,33 +14,60 @@ function fileIcon(name) {
 }
 
 export default function Attachments({ messages = [] }) {
-  const media = messages.filter((m) => m.file && m.file.type?.startsWith("image/"));
-  const attachments = messages.filter((m) => m.file && !m.file.type?.startsWith("image/"));
+  const media = messages.filter((m) => m.file && (m.file.type?.startsWith("image/") || m.file.type?.startsWith("video/")));
+  const attachments = messages.filter((m) => m.file && !(m.file.type?.startsWith("image/") || m.file.type?.startsWith("video/")));
+
+  const [preview, setPreview] = useState(null);
+  // { type: 'image' | 'video', src, name }
 
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 border-b font-semibold text-lg">Media & Attachments</div>
 
       <div className="p-4 overflow-y-auto">
+        {/* Media */}
         <div>
           <h4 className="font-medium mb-2">Media ({media.length})</h4>
-          <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {media.length ? (
-              media.map((m, i) => (
-                <img key={i} src={m.file.data} alt={m.file.name} className="w-full rounded-lg" />
-              ))
+              media.map((m, i) =>
+                m.file.type?.startsWith("image/") ? (
+                  <img
+                    key={i}
+                    src={m.file.data}
+                    alt={m.file.name}
+                    className="w-full h-32 object-cover rounded-lg cursor-pointer"
+                    onClick={() =>
+                      setPreview({ type: "image", src: m.file.data, name: m.file.name })
+                    }
+                  />
+                ) : (
+                  <video
+                    key={i}
+                    src={m.file.data}
+                    className="w-full h-32 object-cover rounded-lg cursor-pointer"
+                    onClick={() =>
+                      setPreview({ type: "video", src: m.file.data, name: m.file.name })
+                    }
+                  />
+                )
+              )
             ) : (
               <div className="text-sm text-gray-400">No media yet</div>
             )}
           </div>
         </div>
 
+        {/* Attachments */}
         <div className="mt-6">
           <h4 className="font-medium mb-3">Attachments ({attachments.length})</h4>
           <div className="space-y-2">
             {attachments.length ? (
               attachments.map((m, i) => (
-                <div key={i} className="flex items-center justify-between bg-white p-2 rounded-lg border">
+                <div
+                  key={i}
+                  className="flex items-center justify-between bg-white p-2 rounded-lg border"
+                >
                   <div className="flex items-center gap-3">
                     <div className="text-2xl">{fileIcon(m.file.name)}</div>
                     <div>
@@ -50,11 +77,11 @@ export default function Attachments({ messages = [] }) {
                   </div>
                   <div>
                     <a
-                     href={m.file.data} 
-                     download={m.file.name}
+                      href={m.file.data}
+                      download={m.file.name}
                       className="text-sm text-gray-600 hover:text-black"
                       title="Download"
-                      >
+                    >
                       <Download size={18} />
                     </a>
                   </div>
@@ -66,6 +93,42 @@ export default function Attachments({ messages = [] }) {
           </div>
         </div>
       </div>
+
+      {/* 🔎 Preview Modal */}
+      {preview && (
+        <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+          <button
+            className="absolute top-4 right-4 text-white text-2xl hover:text-red-400"
+            onClick={() => setPreview(null)}
+          >
+            ✕
+          </button>
+
+          {preview.type === "image" ? (
+            <img
+              src={preview.src}
+              alt={preview.name}
+              className="max-h-[90%] max-w-[90%] rounded-lg"
+            />
+          ) : (
+            <video
+              src={preview.src}
+              controls
+              autoPlay
+              className="max-h-[90%] max-w-[90%] rounded-lg"
+            />
+          )}
+
+          {/* Download button */}
+          <a
+            href={preview.src}
+            download={preview.name}
+            className="absolute bottom-6 right-6 bg-white text-black px-4 py-2 rounded-lg shadow hover:bg-gray-200"
+          >
+            <Download size={18} className="inline mr-1" /> Download
+          </a>
+        </div>
+      )}
     </div>
   );
 }

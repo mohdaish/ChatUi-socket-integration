@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Paperclip,
-  // Mic,
   Smile,
   Send,
   Phone,
@@ -20,31 +19,56 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const emojiRef = useRef(null);
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    function onDocClick(e) {
+      if (
+        showEmojiPicker &&
+        emojiRef.current &&
+        !emojiRef.current.contains(e.target)
+      ) {
+        setShowEmojiPicker(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [showEmojiPicker]);
 
   // --- Socket connection ---
-  useEffect(() => {
-    socket.on("connect", () => {
-      console.log("Connected socket.id:", socket.id);
-    });
+ useEffect(() => {
+  socket.on("connect", () => {
+    console.log("Connected socket.id:", socket.id);
+  });
 
-    socket.on("chat_message", (msg) => {
-      console.log("📥 Recieved msg:", msg);
+  socket.on("chat_message", (msg) => {
+    console.log("📥 Received msg:", msg);
+
+    if (!user || !otherUser) return; // ignore if no chat is open
+
+    // build current conversationId
+    const convId =
+      user._id < otherUser._id
+        ? `${user._id}_${otherUser._id}`
+        : `${otherUser._id}_${user._id}`;
+
+    // only update if the message belongs to the open conversation
+    if (msg.conversationId === convId) {
       setMessages((prev) => {
-        const exists = prev.some((m) => {
-          if (m._id && msg._id) return m._id === msg._id;
-          if (m.id && msg.id) return m.id === msg.id;
-          return false;
-        });
+        const exists = prev.some((m) => m._id === msg._id);
         if (exists) return prev;
         return [...prev, msg];
       });
-    });
+    }
+  });
 
-    return () => {
-      socket.off("connect");
-      socket.off("chat_message");
-    };
-  }, [socket]);
+  return () => {
+    socket.off("connect");
+    socket.off("chat_message");
+  };
+}, [socket, user, otherUser]);
+
 
   useEffect(() => {
     if (user?._id) {
@@ -124,18 +148,18 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
       <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r text-black">
         <div className="flex items-center gap-3">
           <div className="relative">
-    <img
-      src="https://randomuser.me/api/portraits/women/81.jpg"
-      alt="profile"
-      className="w-10 h-10 rounded-full border-2 border-white"
-    />
-    {/* Online/Offline status dot */}
-    <span
-      className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
-        otherUser?.isOnline ? "bg-green-500" : "bg-red-500"
-      }`}
-    ></span>
-  </div>
+            <img
+              src="https://randomuser.me/api/portraits/women/81.jpg"
+              alt="profile"
+              className="w-10 h-10 rounded-full border-2 border-white"
+            />
+            {/* Online/Offline status dot */}
+            <span
+              className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
+                otherUser?.isOnline ? "bg-green-500" : "bg-red-500"
+              }`}
+            ></span>
+          </div>
           <div>
             <div className="flex items-center gap-1">
               <h2 className="font-semibold text-lg">
@@ -186,13 +210,27 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
                         <img
                           src={msg.file.data}
                           alt={msg.file.name}
-                          className="w-40 rounded-lg"
+                          className="w-40 rounded-lg cursor-pointer"
+                          onClick={() =>
+                            setPreview({
+                              type: "image",
+                              src: msg.file.data,
+                              name: msg.file.name,
+                            })
+                          }
                         />
                       ) : msg.file.type?.startsWith("video/") ? (
                         <video
-                          controls
+                          
                           src={msg.file.data}
-                          className="w-40 rounded-lg"
+                          className="w-40 rounded-lg cursor-pointer"
+                          onClick={() =>
+                            setPreview({
+                              type: "video",
+                              src: msg.file.data,
+                              name: msg.file.name,
+                            })
+                          }
                         />
                       ) : msg.file.type?.startsWith("audio/") ? (
                         <audio controls src={msg.file.data} className="w-40" />
@@ -231,13 +269,16 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
 
       {/* -------- FOOTER -------- */}
       <div className="border-t p-2 bg-white relative">
-        <div className="flex items-center gap-2 mb-2">
+        <div className="flex items-center gap-2 mb-2 relative">
           <button onClick={() => setShowEmojiPicker((prev) => !prev)}>
             <Smile size={20} />
           </button>
 
           {showEmojiPicker && (
-            <div className="absolute bottom-16 left-2 z-50 bg-white shadow-lg rounded-lg w-64 h-72">
+            <div
+              ref={emojiRef}
+              className="absolute bottom-16 left-2 z-50 bg-white shadow-lg rounded-lg w-64 sm:w-80 h-64 sm:h-80 overflow-hidden"
+            >
               <EmojiPicker
                 width="100%"
                 height="100%"
@@ -274,8 +315,41 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
             style={{ display: "none" }}
             onChange={handleFileUpload}
           />
+          {preview && (
+  <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+    <button
+      className="absolute top-4 right-4 text-white text-2xl hover:text-red-400"
+      onClick={() => setPreview(null)}
+    >
+      ✕
+    </button>
+
+    {preview.type === "image" ? (
+      <img src={preview.src} alt={preview.name} className="max-h-[90%] max-w-[90%] rounded-lg" />
+    ) : (
+      <video
+        src={preview.src}
+        controls
+        autoPlay
+        className="max-h-[90%] max-w-[90%] rounded-lg"
+      />
+    )}
+
+    {/* Download button */}
+    <a
+      href={preview.src}
+      download={preview.name}
+      className="absolute bottom-6 right-6 bg-white text-black px-4 py-2 rounded-lg shadow hover:bg-gray-200"
+    >
+      Download
+    </a>
+  </div>
+)}
+
         </div>
       </div>
+
     </div>
+    
   );
 }

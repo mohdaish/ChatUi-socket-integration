@@ -23,6 +23,11 @@ await Chat.updateMany(
   { $set: { isRead: true } }
 );
 
+req.app.get("io").to(receiver.toString()).emit("messagesRead", {
+  senderId,
+  receiverId
+});
+
 
     res.json({ success: true });
   } catch (err) {
@@ -36,32 +41,36 @@ router.get("/conversations/:userId", async (req, res) => {
   const { userId } = req.params;
 
   try {
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ error: "Invalid userId" });
+    }
+    const userObjId = new mongoose.Types.ObjectId(userId);
+
     const conversations = await Chat.aggregate([
-      {
-        $match: {
-          $or: [
-            { senderId: mongoose.Types.ObjectId(userId) },
-            { receiverId: mongoose.Types.ObjectId(userId) },
-          ],
-        },
-      },
-      { $sort: { createdAt: -1 } },
+      { $match: { $or: [{ senderId: userObjId }, { receiverId: userObjId }] } },
+      { 
+  $addFields: {
+    effectiveTimestamp: { $ifNull: ["$timestamp", "$createdAt"] }
+  }
+},
+{ $sort: { effectiveTimestamp: -1 } },
+       // ✅ always sort newest first
       {
         $group: {
           _id: {
             $cond: [
-              { $eq: ["$senderId", mongoose.Types.ObjectId(userId)] },
-              "$receiverId",   // partner is receiver when current user was sender
-              "$senderId",     // otherwise partner is sender
+              { $eq: ["$senderId", userObjId] },
+              "$receiverId",
+              "$senderId",
             ],
           },
-          lastMsg: { $first: "$$ROOT" },
+          lastMsg: { $first: "$$ROOT" }, // ✅ guarantees latest full doc
           unread: {
             $sum: {
               $cond: [
                 {
                   $and: [
-                    { $eq: ["$receiverId", mongoose.Types.ObjectId(userId)] },
+                    { $eq: ["$receiverId", userObjId] },
                     { $eq: ["$isRead", false] },
                   ],
                 },
@@ -81,28 +90,40 @@ router.get("/conversations/:userId", async (req, res) => {
         },
       },
       { $unwind: "$user" },
-      { $sort: { "lastMsg.createdAt": -1 } },
       {
         $project: {
           partnerId: "$_id",
-          lastMsg: 1,
-          unread: 1,
           user: {
             _id: "$user._id",
             fullName: "$user.fullName",
             email: "$user.email",
-            isOnline: "$user.isOnline",
           },
+          lastMsg: {
+            _id: "$lastMsg._id",
+            message: "$lastMsg.message",
+            file: "$lastMsg.file",
+            audio: "$lastMsg.audio",
+            senderId: "$lastMsg.senderId",
+            receiverId: "$lastMsg.receiverId",
+            isRead: "$lastMsg.isRead",
+            timestamp: "$lastMsg.effectiveTimestamp",
+
+          },
+          unread: 1,
         },
       },
+      { $sort: { "lastMsg.timestamp": -1 } }, // ✅ sort conversations by latest
     ]);
 
+    console.log("📌 Conversations aggregation result:", JSON.stringify(conversations, null, 2));
     res.json(conversations);
   } catch (err) {
     console.error("conversations error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
+
 
 // Get chat history between two users (keep this at bottom so param route doesn't shadow above)
 router.get("/:userId/:receiverId", async (req, res) => {
