@@ -6,6 +6,7 @@ import {
   Phone,
   Video,
   MoreVertical,
+  Image,
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
 import axios from "axios";
@@ -21,7 +22,16 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const messagesEndRef = useRef(null);
   const emojiRef = useRef(null);
   const [preview, setPreview] = useState(null);
-
+  const mediaInputRef = useRef(null);
+    const audioRef = useRef(null);
+  const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
+  const [notifyEnabled, setNotifyEnabled] = useState(true); // optional toggle
+const playRingtone = () => {
+  if (audioRef.current) {
+    audioRef.current.currentTime = 0;
+    audioRef.current.play().catch(err => console.warn("🔇 Autoplay blocked:", err));
+  }
+};
   useEffect(() => {
     function onDocClick(e) {
       if (
@@ -37,38 +47,37 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   }, [showEmojiPicker]);
 
   // --- Socket connection ---
- useEffect(() => {
-  socket.on("connect", () => {
-    console.log("Connected socket.id:", socket.id);
-  });
+  useEffect(() => {
+    socket.on("connect", () => {
+      console.log("Connected socket.id:", socket.id);
+    });
 
-  socket.on("chat_message", (msg) => {
-    console.log("📥 Received msg:", msg);
+    socket.on("chat_message", (msg) => {
+      console.log("📥 Received msg:", msg);
 
-    if (!user || !otherUser) return; // ignore if no chat is open
+      if (!user || !otherUser) return; // ignore if no chat is open
 
-    // build current conversationId
-    const convId =
-      user._id < otherUser._id
-        ? `${user._id}_${otherUser._id}`
-        : `${otherUser._id}_${user._id}`;
+      // build current conversationId
+      const convId =
+        user._id < otherUser._id
+          ? `${user._id}_${otherUser._id}`
+          : `${otherUser._id}_${user._id}`;
 
-    // only update if the message belongs to the open conversation
-    if (msg.conversationId === convId) {
-      setMessages((prev) => {
-        const exists = prev.some((m) => m._id === msg._id);
-        if (exists) return prev;
-        return [...prev, msg];
-      });
-    }
-  });
+      // only update if the message belongs to the open conversation
+      if (msg.conversationId === convId) {
+        setMessages((prev) => {
+          const exists = prev.some((m) => m._id === msg._id);
+          if (exists) return prev;
+          return [...prev, msg];
+        });
+      }
+    });
 
-  return () => {
-    socket.off("connect");
-    socket.off("chat_message");
-  };
-}, [socket, user, otherUser]);
-
+    return () => {
+      socket.off("connect");
+      socket.off("chat_message");
+    };
+  }, [socket, user, otherUser]);
 
   useEffect(() => {
     if (user?._id) {
@@ -80,7 +89,28 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
     if (user && otherUser) {
       axios
         .get(`${API_URL}/api/chats/${user._id}/${otherUser._id}`)
-        .then((res) => setMessages(res.data))
+        .then((res) => {
+          const normalized = res.data.map((m) => {
+            if (m.fileUrl && m.fileType) {
+              return {
+                ...m,
+                file: {
+                  name: m.message, // file name
+                  type: m.fileType, // e.g. "video/mp4"
+                  url: m.fileUrl, // backend URL
+                  category:
+                    m.fileType.startsWith("image/") ||
+                    m.fileType.startsWith("video/")
+                      ? "media"
+                      : "attachment",
+                },
+                message: "", // clear plain message since file handled separately
+              };
+            }
+            return m;
+          });
+          setMessages(normalized);
+        })
         .catch((err) => console.error("❌ Load chat error:", err));
     }
   }, [user, otherUser]);
@@ -110,8 +140,36 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
     socket.emit("chat_message", msg);
     setInput("");
   };
+  useEffect(() => {
+    // create audio once
+    audioRef.current = new Audio("/sounds/notify.mp3");
+    audioRef.current.preload = "auto";
 
-  const handleFileUpload = (e) => {
+    // ask notification permission once
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+  useEffect(() => {
+  const handler = (msg) => {
+    if (msg.senderId !== user._id) {
+      // play ringtone
+      playRingtone();
+
+      // show browser notification
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("New message", {
+          body: msg.message || msg.file?.name || "Attachment",
+        });
+      }
+    }
+  };
+
+  socket.on("chat_message", handler);
+  return () => socket.off("chat_message", handler);
+}, [user]);
+
+  const handleFileUpload = (e, category) => {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -126,6 +184,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
           name: file.name,
           type: file.type,
           data: reader.result,
+          category,
         },
         timestamp: new Date().toISOString(),
       };
@@ -135,6 +194,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
         type: file.type,
         size: reader.result.length,
         id: msg.id,
+        category,
       });
       socket.emit("chat_message", msg);
     };
@@ -184,86 +244,122 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
         {/* Messages (left) */}
         <div className="flex-1 flex flex-col">
           <div className="p-4 flex-1 overflow-y-auto space-y-3 bg-white">
-            {messages.map((msg) => (
-              <div
-                key={msg._id || msg.id}
-                className={`flex flex-col ${
-                  msg.senderId === user._id ? "items-end" : "items-start"
-                }`}
-              >
-                <div
-                  className={`px-4 py-2 rounded-lg text-sm max-w-[80%]  break-words ${
-                    msg.senderId?.toString() === user._id?.toString()
-                      ? "bg-blue-500 text-white rounded-br-none"
-                      : "bg-gray-200 text-gray-800 rounded-bl-none"
-                  }`}
-                >
-                  {msg.message && <span>{msg.message}</span>}
+           {messages.map((msg) => (
+  <div
+    key={msg._id || msg.id}
+    className={`flex flex-col ${
+      msg.senderId === user._id ? "items-end" : "items-start"
+    }`}
+  >
+    {/* --- TEXT ONLY gets bg --- */}
+    {msg.message && (
+      <div
+        className={`px-4 py-2 rounded-lg text-sm max-w-[80%] break-words ${
+          msg.senderId?.toString() === user._id?.toString()
+            ? "bg-blue-500 text-white rounded-br-none"
+            : "bg-gray-200 text-gray-800 rounded-bl-none"
+        }`}
+      >
+        {msg.message}
+      </div>
+    )}
 
-                  {msg.audio && (
-                    <audio controls src={msg.audio} className="w-40 mt-1" />
-                  )}
+    
 
-                  {msg.file && (
-                    <div className="mt-1">
-                      {msg.file.type?.startsWith("image/") ? (
-                        <img
-                          src={msg.file.data}
-                          alt={msg.file.name}
-                          className="w-40 rounded-lg cursor-pointer"
-                          onClick={() =>
-                            setPreview({
-                              type: "image",
-                              src: msg.file.data,
-                              name: msg.file.name,
-                            })
-                          }
-                        />
-                      ) : msg.file.type?.startsWith("video/") ? (
-                        <video
-                          
-                          src={msg.file.data}
-                          className="w-40 rounded-lg cursor-pointer"
-                          onClick={() =>
-                            setPreview({
-                              type: "video",
-                              src: msg.file.data,
-                              name: msg.file.name,
-                            })
-                          }
-                        />
-                      ) : msg.file.type?.startsWith("audio/") ? (
-                        <audio controls src={msg.file.data} className="w-40" />
-                      ) : (
-                        <a
-                          href={msg.file.data}
-                          download={msg.file.name}
-                          className="text-blue-700 underline"
-                        >
-                          {msg.file.name}
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
+    {/* --- FILES / MEDIA (no bg bubble, styled separately) --- */}
+    {msg.file && (
+      <div className="mt-1">
+        {/* 🖼️ Image */}
+        {msg.file.type?.startsWith("image/") && (
+          <img
+            src={msg.file.data || msg.file.url}
+            alt={msg.file.name}
+            className="w-40 rounded-lg cursor-pointer"
+            onClick={() =>
+              setPreview({
+                type: "image",
+                src: msg.file.data || msg.file.url,
+                name: msg.file.name,
+              })
+            }
+          />
+        )}
 
-                <span className="text-xs text-gray-400 mt-1">
-                  {msg.timestamp
-                    ? new Date(msg.timestamp).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : ""}
-                </span>
-              </div>
-            ))}
+        {/* 🎞️ Video */}
+        {msg.file.type?.startsWith("video/") && (
+          <video
+            src={msg.file.data || msg.file.url}
+            
+            className="w-40 rounded-lg cursor-pointer"
+            onClick={() =>
+              setPreview({
+                type: "video",
+                src: msg.file.data || msg.file.url,
+                name: msg.file.name,
+              })
+            }
+          />
+        )}
+
+        {/* 🎵 Audio file (as attachment) */}
+{msg.file.type?.startsWith("audio/") && (
+  <div className="flex items-center gap-3 bg-gray-100 p-2 rounded-lg shadow-sm max-w-[260px]">
+    <div className="text-xl">🎵</div>
+    <audio
+      controls
+      src={msg.file.data || msg.file.url}
+      className="flex-1"
+    />
+  </div>
+)}
+
+{/* 📄 Docs / PDFs */}
+{!msg.file.type?.startsWith("image/") &&
+  !msg.file.type?.startsWith("video/") &&
+  !msg.file.type?.startsWith("audio/") && (
+    <div className="flex items-center gap-3 bg-gray-100 p-3 rounded-xl shadow-sm max-w-[280px] hover:bg-gray-200 transition">
+      <div className="flex items-center justify-center w-10 h-10 rounded-md bg-blue-100 text-blue-600 text-lg font-bold">
+        📄
+      </div>
+      <div className="flex flex-col overflow-hidden flex-1">
+        <span className="text-sm font-medium truncate">{msg.file.name}</span>
+        <span className="text-xs text-gray-500 truncate">
+          {msg.file.type || "Document"}
+        </span>
+      </div>
+      <a
+        href={msg.file.data || msg.file.url}
+        download={msg.file.name}
+        className="text-blue-500 hover:text-blue-700 text-sm font-medium"
+        title="Download"
+      >
+        ⬇
+      </a>
+    </div>
+  )}
+
+      </div>
+    )}
+
+    {/* Time */}
+    <span className="text-xs text-gray-400 mt-1">
+      {msg.timestamp
+        ? new Date(msg.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : ""}
+    </span>
+  </div>
+))}
+
             <div ref={messagesEndRef} />
           </div>
         </div>
 
         {/* Attachments (right) */}
         <div className="w-80 border-l bg-gray-50">
-          <Attachments messages={messages} />
+          <Attachments messages={messages} onPreview={setPreview} />
         </div>
       </div>
 
@@ -305,7 +401,17 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
           >
             <Send size={18} />
           </button>
-
+          {/* Media button (images & videos) */}
+          <button onClick={() => mediaInputRef.current.click()}>
+            <Image size={20} />
+          </button>
+          <input
+            type="file"
+            ref={mediaInputRef}
+            style={{ display: "none" }}
+            accept="image/*,video/*"
+            onChange={(e) => handleFileUpload(e, "media")}
+          />
           <button onClick={() => fileInputRef.current.click()}>
             <Paperclip size={20} />
           </button>
@@ -313,43 +419,50 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
             type="file"
             ref={fileInputRef}
             style={{ display: "none" }}
-            onChange={handleFileUpload}
+            onChange={(e) => handleFileUpload(e, "attachment")}
           />
           {preview && (
-  <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
-    <button
-      className="absolute top-4 right-4 text-white text-2xl hover:text-red-400"
-      onClick={() => setPreview(null)}
-    >
-      ✕
-    </button>
+            <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+              <button
+                className="absolute top-4 right-4 text-white text-2xl hover:text-red-400"
+                onClick={() => setPreview(null)}
+              >
+                ✕
+              </button>
 
-    {preview.type === "image" ? (
-      <img src={preview.src} alt={preview.name} className="max-h-[90%] max-w-[90%] rounded-lg" />
-    ) : (
-      <video
-        src={preview.src}
-        controls
-        autoPlay
-        className="max-h-[90%] max-w-[90%] rounded-lg"
-      />
-    )}
+              {preview.type === "image" ? (
+                <img
+                  src={preview.src}
+                  alt={preview.name}
+                  className="max-h-[90%] max-w-[90%] rounded-lg cursor-zoom-in"
+                  onClick={(e) => {
+                    e.currentTarget.style.transform =
+                      e.currentTarget.style.transform === "scale(2)"
+                        ? "scale(1)"
+                        : "scale(2)";
+                  }}
+                />
+              ) : (
+                <video
+                  src={preview.src}
+                  controls
+                  autoPlay
+                  className="max-h-[90%] max-w-[90%] rounded-lg"
+                />
+              )}
 
-    {/* Download button */}
-    <a
-      href={preview.src}
-      download={preview.name}
-      className="absolute bottom-6 right-6 bg-white text-black px-4 py-2 rounded-lg shadow hover:bg-gray-200"
-    >
-      Download
-    </a>
-  </div>
-)}
-
+              {/* Download button */}
+              <a
+                href={preview.src}
+                download={preview.name}
+                className="absolute bottom-6 right-6 bg-white text-black px-4 py-2 rounded-lg shadow hover:bg-gray-200"
+              >
+                Download
+              </a>
+            </div>
+          )}
         </div>
       </div>
-
     </div>
-    
   );
 }

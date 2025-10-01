@@ -8,26 +8,36 @@ const router = express.Router();
 // Mark messages from `senderId` -> `receiverId` as read
 router.post("/markAsRead", async (req, res) => {
   try {
-     const { senderId, receiverId } = req.body;
+    const { senderId, receiverId } = req.body;
     console.log("📩 markAsRead called:", { senderId, receiverId });
 
     if (!senderId || !receiverId) {
       return res.status(400).json({ error: "senderId and receiverId are required" });
     }
 
-    const sender = mongoose.isValidObjectId(senderId) ? new mongoose.Types.ObjectId(senderId) : senderId;
-const receiver = mongoose.isValidObjectId(receiverId) ? new mongoose.Types.ObjectId(receiverId) : receiverId;
+    // Normalize IDs
+    const sender = mongoose.isValidObjectId(senderId)
+      ? new mongoose.Types.ObjectId(senderId)
+      : senderId;
 
-await Chat.updateMany(
-  { senderId: sender, receiverId: receiver, isRead: false },
-  { $set: { isRead: true } }
-);
+    const receiver = mongoose.isValidObjectId(receiverId)
+      ? new mongoose.Types.ObjectId(receiverId)
+      : receiverId;
 
-req.app.get("io").to(receiver.toString()).emit("messagesRead", {
-  senderId,
-  receiverId
-});
+    // Update unread messages
+    await Chat.updateMany(
+      { senderId: sender, receiverId: receiver, isRead: false },
+      { $set: { isRead: true } }
+    );
 
+    // Emit read event safely
+    const io = req.app.get("io");
+    if (io) {
+      io.to(receiverId.toString()).emit("messagesRead", {
+        senderId,
+        receiverId,
+      });
+    }
 
     res.json({ success: true });
   } catch (err) {
@@ -35,6 +45,7 @@ req.app.get("io").to(receiver.toString()).emit("messagesRead", {
     res.status(500).json({ error: err.message });
   }
 });
+
 
 // Get conversations for user: last message + unread count + partner user info
 router.get("/conversations/:userId", async (req, res) => {

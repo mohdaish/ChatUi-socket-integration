@@ -57,6 +57,7 @@ const io = new Server(httpServer, {
   },
   maxHttpBufferSize: 1e7,
 });
+app.set("io", io);
 
 // Socket.io logic
 io.on("connection", (socket) => {

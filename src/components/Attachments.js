@@ -14,15 +14,27 @@ function fileIcon(name) {
 }
 
 export default function Attachments({ messages = [] }) {
-  const media = messages.filter((m) => m.file && (m.file.type?.startsWith("image/") || m.file.type?.startsWith("video/")));
-  const attachments = messages.filter((m) => m.file && !(m.file.type?.startsWith("image/") || m.file.type?.startsWith("video/")));
+  const media = messages.filter(
+    (m) =>
+      m.file &&
+      (m.file.type?.startsWith("image/") ||
+        m.file.type?.startsWith("video/"))
+  );
+  const attachments = messages.filter(
+    (m) =>
+      m.file &&
+      !(m.file.type?.startsWith("image/") ||
+        m.file.type?.startsWith("video/"))
+  );
 
   const [preview, setPreview] = useState(null);
   // { type: 'image' | 'video', src, name }
 
   return (
     <div className="h-full flex flex-col">
-      <div className="p-4 border-b font-semibold text-lg">Media & Attachments</div>
+      <div className="p-4 border-b font-semibold text-lg">
+        Media & Attachments
+      </div>
 
       <div className="p-4 overflow-y-auto">
         {/* Media */}
@@ -34,20 +46,28 @@ export default function Attachments({ messages = [] }) {
                 m.file.type?.startsWith("image/") ? (
                   <img
                     key={i}
-                    src={m.file.data}
+                    src={m.file.data || m.file.url}
                     alt={m.file.name}
                     className="w-full h-32 object-cover rounded-lg cursor-pointer"
                     onClick={() =>
-                      setPreview({ type: "image", src: m.file.data, name: m.file.name })
+                      setPreview({
+                        type: "image",
+                        src: m.file.data || m.file.url,
+                        name: m.file.name,
+                      })
                     }
                   />
                 ) : (
                   <video
                     key={i}
-                    src={m.file.data}
+                    src={m.file.data || m.file.url}
                     className="w-full h-32 object-cover rounded-lg cursor-pointer"
                     onClick={() =>
-                      setPreview({ type: "video", src: m.file.data, name: m.file.name })
+                      setPreview({
+                        type: "video",
+                        src: m.file.data || m.file.url,
+                        name: m.file.name,
+                      })
                     }
                   />
                 )
@@ -60,7 +80,9 @@ export default function Attachments({ messages = [] }) {
 
         {/* Attachments */}
         <div className="mt-6">
-          <h4 className="font-medium mb-3">Attachments ({attachments.length})</h4>
+          <h4 className="font-medium mb-3">
+            Attachments ({attachments.length})
+          </h4>
           <div className="space-y-2">
             {attachments.length ? (
               attachments.map((m, i) => (
@@ -71,13 +93,17 @@ export default function Attachments({ messages = [] }) {
                   <div className="flex items-center gap-3">
                     <div className="text-2xl">{fileIcon(m.file.name)}</div>
                     <div>
-                      <div className="text-sm font-medium">{m.file.name}</div>
-                      <div className="text-xs text-gray-400">{m.file.type || ""}</div>
+                      <div className="text-sm font-medium">
+                        {m.file.name}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {m.file.type || ""}
+                      </div>
                     </div>
                   </div>
                   <div>
                     <a
-                      href={m.file.data}
+                      href={m.file.data || m.file.url}
                       download={m.file.name}
                       className="text-sm text-gray-600 hover:text-black"
                       title="Download"
@@ -108,7 +134,13 @@ export default function Attachments({ messages = [] }) {
             <img
               src={preview.src}
               alt={preview.name}
-              className="max-h-[90%] max-w-[90%] rounded-lg"
+              className="max-h-[90%] max-w-[90%] rounded-lg cursor-zoom-in"
+              onClick={(e) => {
+                e.currentTarget.style.transform =
+                  e.currentTarget.style.transform === "scale(2)"
+                    ? "scale(1)"
+                    : "scale(2)";
+              }}
             />
           ) : (
             <video
