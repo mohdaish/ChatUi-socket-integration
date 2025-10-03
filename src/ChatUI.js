@@ -24,14 +24,14 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [preview, setPreview] = useState(null);
   const mediaInputRef = useRef(null);
     const audioRef = useRef(null);
-  const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
-  const [notifyEnabled, setNotifyEnabled] = useState(true); // optional toggle
-const playRingtone = () => {
-  if (audioRef.current) {
-    audioRef.current.currentTime = 0;
-    audioRef.current.play().catch(err => console.warn("🔇 Autoplay blocked:", err));
-  }
-};
+//   const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
+//   const [notifyEnabled, setNotifyEnabled] = useState(true); // optional toggle
+// const playRingtone = () => {
+//   if (audioRef.current) {
+//     audioRef.current.currentTime = 0;
+//     audioRef.current.play().catch(err => console.warn("🔇 Autoplay blocked:", err));
+//   }
+// };
   useEffect(() => {
     function onDocClick(e) {
       if (
@@ -140,34 +140,34 @@ const playRingtone = () => {
     socket.emit("chat_message", msg);
     setInput("");
   };
-  useEffect(() => {
-    // create audio once
-    audioRef.current = new Audio("/sounds/notify.mp3");
-    audioRef.current.preload = "auto";
+  // useEffect(() => {
+  //   // create audio once
+  //   audioRef.current = new Audio("/sounds/notify.mp3");
+  //   audioRef.current.preload = "auto";
 
-    // ask notification permission once
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
-  }, []);
-  useEffect(() => {
-  const handler = (msg) => {
-    if (msg.senderId !== user._id) {
-      // play ringtone
-      playRingtone();
+  //   // ask notification permission once
+  //   if ("Notification" in window && Notification.permission === "default") {
+  //     Notification.requestPermission().catch(() => {});
+  //   }
+  // }, []);
+//   useEffect(() => {
+//   const handler = (msg) => {
+//     if (msg.senderId !== user._id) {
+//       // play ringtone
+//       playRingtone();
 
-      // show browser notification
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("New message", {
-          body: msg.message || msg.file?.name || "Attachment",
-        });
-      }
-    }
-  };
+//       // show browser notification
+//       if ("Notification" in window && Notification.permission === "granted") {
+//         new Notification("New message", {
+//           body: msg.message || msg.file?.name || "Attachment",
+//         });
+//       }
+//     }
+//   };
 
-  socket.on("chat_message", handler);
-  return () => socket.off("chat_message", handler);
-}, [user]);
+//   socket.on("chat_message", handler);
+//   return () => socket.off("chat_message", handler);
+// }, [user]);
 
   const handleFileUpload = (e, category) => {
     const file = e.target.files[0];
