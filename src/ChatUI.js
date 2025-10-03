@@ -397,12 +397,12 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
 
           <button
             onClick={handleSend}
-            className="bg-blue-500 text-white p-3 rounded-full"
+            className=" text-black p-2 rounded-full pr-3"
           >
-            <Send size={18} />
+            <Send size={14} />
           </button>
           {/* Media button (images & videos) */}
-          <button onClick={() => mediaInputRef.current.click()}>
+          <button onClick={() => mediaInputRef.current.click()} className="pr-3">
             <Image size={20} />
           </button>
           <input
@@ -412,7 +412,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
             accept="image/*,video/*"
             onChange={(e) => handleFileUpload(e, "media")}
           />
-          <button onClick={() => fileInputRef.current.click()}>
+          <button onClick={() => fileInputRef.current.click()} className="pr-3">
             <Paperclip size={20} />
           </button>
           <input
