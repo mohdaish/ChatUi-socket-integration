@@ -1,18 +1,23 @@
+import dotenv from "dotenv";
+dotenv.config(); 
+
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import cors from "cors";
 import mongoose from "mongoose";
-import dotenv from "dotenv";
+
 import authRoutes from "./routes/auth.js";
-import User from "./models/User.js";
-import Chat from "./models/Chat.js";
 import chatRoutes from "./routes/chat.js";
 import userRoutes from "./routes/userRoutes.js";
-// import { io } from "socket.io-client";
+import User from "./models/User.js";
+import Chat from "./models/Chat.js";
 
-// Load env vars
-dotenv.config();
+console.log("🔑 Cloudinary Config check:", {
+  name: process.env.CLOUDINARY_CLOUD_NAME,
+  key: process.env.CLOUDINARY_API_KEY ? "✅ loaded" : "❌ missing",
+  secret: process.env.CLOUDINARY_API_SECRET ? "✅ loaded" : "❌ missing",
+});
 
 // MongoDB connect
 mongoose.connect(process.env.MONGO_URI, {
@@ -23,7 +28,6 @@ mongoose.connect(process.env.MONGO_URI, {
   .catch((err) => console.error("❌ MongoDB Error:", err));
 
 
-
 // Express app
 const app = express();
 app.use(cors());
@@ -31,6 +35,7 @@ app.use(express.json());
 app.use("/api", authRoutes);
 app.use("/api/chats", chatRoutes);
 app.use("/api/users", userRoutes);
+app.use("/uploads", express.static("uploads"));
 
 
 // ---- CORS ----
@@ -52,7 +57,7 @@ app.use(
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: {
-    origin: "allowedOrigins",
+    origin: allowedOrigins,
     methods: ["GET", "POST"]
   },
   maxHttpBufferSize: 1e7,

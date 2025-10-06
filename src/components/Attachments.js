@@ -36,7 +36,7 @@ export default function Attachments({ messages = [] }) {
         Media & Attachments
       </div>
 
-      <div className="p-4 overflow-y-auto">
+      <div className="p-4 overflow-y-auto ">
         {/* Media */}
         <div>
           <h4 className="font-medium mb-2">Media ({media.length})</h4>
@@ -88,15 +88,15 @@ export default function Attachments({ messages = [] }) {
               attachments.map((m, i) => (
                 <div
                   key={i}
-                  className="flex items-center justify-between bg-white p-2 rounded-lg border"
+                  className="flex items-center justify-between bg-white p-2 rounded-lg border hover:shadow-sm transition"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="text-2xl">{fileIcon(m.file.name)}</div>
-                    <div>
-                      <div className="text-sm font-medium">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="text-2xl flex-shrink-0">{fileIcon(m.file.name)}</div>
+                    <div className="min-w-0 max-w-[70%]">
+                      <div className="text-sm font-medium truncate">
                         {m.file.name}
                       </div>
-                      <div className="text-xs text-gray-400">
+                      <div className="text-xs text-gray-400 truncate">
                         {m.file.type || ""}
                       </div>
                     </div>
@@ -105,7 +105,7 @@ export default function Attachments({ messages = [] }) {
                     <a
                       href={m.file.data || m.file.url}
                       download={m.file.name}
-                      className="text-sm text-gray-600 hover:text-black"
+                      className="flex-shrink-0 ml-2 text-sm text-gray-600 hover:text-black"
                       title="Download"
                     >
                       <Download size={18} />

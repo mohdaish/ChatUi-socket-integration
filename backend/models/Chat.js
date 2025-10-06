@@ -2,31 +2,59 @@ import mongoose from "mongoose";
 
 const chatSchema = new mongoose.Schema(
   {
-    conversationId: { type: String, required: true },
-    senderId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    receiverId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-
-    // Text message (optional)
-    message: { type: String, default: "" },   
-
-    // File attachment (optional)
-    file: {
-      name: { type: String },
-      type: { type: String },
-      data: { type: String }, // base64 string
+    conversationId: {
+      type: String,
+      required: true,
+      index: true, // ✅ helps query performance
     },
 
-    // Audio message (optional)
-    audio: { type: String, default: null },
+    senderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
 
-    timestamp: { type: Date, default: Date.now },
-    isRead: { type: Boolean, default: false },
+    receiverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+
+    // Optional text message
+    message: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    // ✅ File attachment structure — works for Cloudinary uploads
+    file: {
+      name: { type: String, default: null },
+      type: { type: String, default: null },
+      url: { type: String, default: null }, // cloudinary URL
+      size: { type: Number, default: null }, // optional, for progress UI
+    },
+
+    // Optional voice message / audio clip
+    audio: {
+      type: String, // URL (Cloudinary or local)
+      default: null,
+    },
+
+    isRead: {
+      type: Boolean,
+      default: false,
+    },
+
+    timestamp: {
+      type: Date,
+      default: Date.now,
+    },
   },
   { timestamps: true }
-  
 );
-chatSchema.index(
-  { senderId: 1, receiverId: 1, timestamp: 1 }
-);
+
+// ✅ helpful for conversation sorting and pagination
+chatSchema.index({ conversationId: 1, timestamp: 1 });
 
 export default mongoose.model("Chat", chatSchema);

@@ -1,9 +1,52 @@
 // routes/chat.js
+import dotenv from "dotenv";
+dotenv.config();
+
 import express from "express";
 import mongoose from "mongoose";
 import Chat from "../models/Chat.js";
+import multer from "multer";
+import path from "path";
+
+import { v2 as cloudinary } from "cloudinary";
+import { CloudinaryStorage } from "multer-storage-cloudinary";
 
 const router = express.Router();
+
+// ✅ Configure Cloudinary using environment variables already loaded
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+console.log("🧩 Cloudinary runtime config:", cloudinary.config());
+// ✅ Setup Cloudinary storage
+const storage = new CloudinaryStorage({
+  cloudinary,
+  params: {
+    folder: "chat_uploads",
+    resource_type: "auto",
+    public_id: (req, file) => Date.now() + "-" + file.originalname,
+  },
+});
+const upload = multer({ storage });
+
+// ✅ Upload endpoint
+router.post("/upload", upload.single("file"), (req, res) => {
+  if (!req.file || !req.file.path) {
+    console.error("❌ Upload failed, no file path found:", req.file);
+    return res.status(400).json({ error: "Upload failed" });
+  }
+
+  res.json({
+    url: req.file.path,
+    name: req.file.originalname,
+    type: req.file.mimetype,
+  });
+});
+
+
+
 
 // Mark messages from `senderId` -> `receiverId` as read
 router.post("/markAsRead", async (req, res) => {
@@ -140,14 +183,19 @@ router.get("/conversations/:userId", async (req, res) => {
 router.get("/:userId/:receiverId", async (req, res) => {
   try {
     const { userId, receiverId } = req.params;
+        const limit = parseInt(req.query.limit) || 20;
+    const skip = parseInt(req.query.skip) || 0;
+
     const chats = await Chat.find({
       $or: [
         { senderId: userId, receiverId: receiverId },
         { senderId: receiverId, receiverId: userId },
       ],
-    }).sort({ createdAt: 1 }); // use createdAt for consistent ordering
+    }) .sort({ createdAt: -1 }) // newest first
+      .skip(skip)
+      .limit(limit);
 
-    res.json(chats);
+    res.json(chats.reverse());
   } catch (err) {
     console.error("chat history error:", err);
     res.status(500).json({ error: err.message });
