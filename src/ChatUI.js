@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Paperclip,
   Smile,
@@ -23,6 +23,14 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const emojiRef = useRef(null);
   const [preview, setPreview] = useState(null);
   const mediaInputRef = useRef(null);
+  const [skip, setSkip] = useState(0);
+const [hasMore, setHasMore] = useState(true);
+const chatBoxRef = useRef(null);
+const [isLoading, setIsLoading] = useState(false);
+const [allAttachments, setAllAttachments] = useState([]);
+const lastAction = useRef("none"); // "sent" or "received"
+const prevMessageCount = useRef(0);
+
   // const audioRef = useRef(null);
   //   const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
   //   const [notifyEnabled, setNotifyEnabled] = useState(true); // optional toggle
@@ -52,9 +60,11 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
       console.log("Connected socket.id:", socket.id);
     });
 
-    socket.on("chat_message", (msg) => {
-      console.log("📥 Received msg:", msg);
- if (msg.file && msg.file.url && msg.file.type) {
+   socket.on("chat_message", (msg) => {
+  console.log("📥 Received msg:", msg);
+
+  // normalize file if present (keep your existing logic)
+  if (msg.file && msg.file.url && msg.file.type) {
     msg.fileUrl = msg.file.url;
     msg.fileType = msg.file.type;
     msg.file.category =
@@ -62,23 +72,38 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
         ? "media"
         : "attachment";
   }
-      if (!user || !otherUser) return; // ignore if no chat is open
 
-      // build current conversationId
-      const convId =
-        user._id < otherUser._id
-          ? `${user._id}_${otherUser._id}`
-          : `${otherUser._id}_${user._id}`;
+  if (!user || !otherUser) return;
 
-      // only update if the message belongs to the open conversation
-      if (msg.conversationId === convId) {
-        setMessages((prev) => {
-          const exists = prev.some((m) => m._id === msg._id);
-          if (exists) return prev;
-          return [...prev, msg];
-        });
+  // build current conversationId
+  const convId =
+    user._id < otherUser._id
+      ? `${user._id}_${otherUser._id}`
+      : `${otherUser._id}_${user._id}`;
+
+  if (msg.conversationId === convId) {
+    setMessages((prev) => {
+      // 1) If this message matches a locally-created temp `id`, replace the temp with server msg
+      if (msg.id && prev.some((m) => m.id === msg.id)) {
+        return prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m));
       }
+
+      // 2) If server _id already exists, do nothing
+      if (msg._id && prev.some((m) => m._id === msg._id)) {
+        return prev;
+      }
+
+      // 3) Otherwise append as usual
+      return [...prev, msg];
     });
+
+    // Only mark 'received' when the message actually came from the OTHER user
+    // (so server echoes of our own messages won't change lastAction)
+    if (msg.senderId !== user._id) {
+      lastAction.current = "received";
+    }
+  }
+});
 
     return () => {
       socket.off("connect");
@@ -91,68 +116,179 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
       socket.emit("join", user._id); // tell backend which user is online
     }
   }, [user, socket]);
+  
+  
+ const LIMIT = 20;
 
-  useEffect(() => {
-    if (user && otherUser) {
-      axios
-        .get(`${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=20`)
-        .then((res) => {
-          const normalized = res.data.map((m) => {
-            if (m.fileUrl && m.fileType) {
-              return {
-                ...m,
-                file: {
-                  name: m.message, // file name
-                  type: m.fileType, // e.g. "video/mp4"
-                  url: m.fileUrl, // backend URL
-                  category:
-                    m.fileType.startsWith("image/") ||
-                    m.fileType.startsWith("video/")
-                      ? "media"
-                      : "attachment",
-                },
-                message: "", // clear plain message since file handled separately
-              };
-            }
-            return m;
-          });
-          setMessages(normalized);
-        })
-        .catch((err) => console.error("❌ Load chat error:", err));
-    }
-  }, [user, otherUser]);
+const loadMessages = useCallback(
+  async (skipValue = 0, replace = false) => {
+    if (!user?._id || !otherUser?._id) return;
 
-  // --- Auto scroll ---
-  useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+    setIsLoading(true);
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=${LIMIT}&skip=${skipValue}`
+      );
+
+      const normalized = res.data.map((m) => {
+        if (m.fileUrl && m.fileType) {
+          return {
+            ...m,
+            file: {
+              name: m.message,
+              type: m.fileType,
+              url: m.fileUrl,
+              category:
+                m.fileType.startsWith("image/") ||
+                m.fileType.startsWith("video/")
+                  ? "media"
+                  : "attachment",
+            },
+            message: "",
+          };
+        }
+        return m;
+      });
+
+      setMessages((prev) => {
+        const combined = replace ? normalized : [...normalized, ...prev];
+        const unique = combined.filter(
+          (m, idx, arr) =>
+            idx ===
+            arr.findIndex(
+              (x) => x._id === m._id || (x.id && m.id && x.id === m.id)
+            )
+        );
+        return unique;
+      });
+
+      if (normalized.length < LIMIT) setHasMore(false);
+      setSkip(skipValue + normalized.length);
+    } catch (err) {
+      console.error("❌ Load chat error:", err);
+    } finally {
+      setIsLoading(false);
     }
-  }, [messages]);
+  },
+  [user?._id, otherUser?._id]
+);
+
+// ✅ Reset state when switching between users
+useEffect(() => {
+  if (!user?._id || !otherUser?._id) return;
+
+  // 🔄 Reset everything to a clean slate
+  setMessages([]);
+  setAllAttachments([]);
+  setSkip(0);
+  setHasMore(true);
+  setIsLoading(false);
+
+  // ⏳ Small delay ensures state resets before fetching
+  setTimeout(() => {
+    loadMessages(0, true);
+  }, 50);
+}, [user?._id, otherUser?._id, loadMessages]);
+
+// ✅ Load attachments (always visible)
+useEffect(() => {
+  if (!user?._id || !otherUser?._id) return;
+
+  axios
+    .get(`${API_URL}/api/chats/attachments/${user._id}/${otherUser._id}`)
+    .then((res) => {
+      const normalized = res.data.map((m) => {
+        if (m.file && m.file.url && m.file.type) {
+          return {
+            ...m,
+            fileUrl: m.file.url,
+            fileType: m.file.type,
+            file: {
+              ...m.file,
+              category:
+                m.file.type.startsWith("image/") ||
+                m.file.type.startsWith("video/")
+                  ? "media"
+                  : "attachment",
+            },
+          };
+        }
+        return m;
+      });
+      const attachmentsOnly = normalized.filter(
+        (m) => m.fileUrl && m.fileType
+      );
+      setAllAttachments(attachmentsOnly);
+    })
+    .catch((err) => console.error("❌ Attachments fetch failed:", err));
+}, [user?._id, otherUser?._id]);
+
+
+
+ // 3️⃣ Auto-scroll when sending messages
+useEffect(() => {
+  if (lastAction.current === "sent") {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }
+  prevMessageCount.current = messages.length;
+}, [messages]);
+
+// 4️⃣ Infinite scroll
+useEffect(() => {
+  const handleScroll = () => {
+    if (!chatBoxRef.current || !hasMore) return;
+    if (chatBoxRef.current.scrollTop === 0) {
+      const currentHeight = chatBoxRef.current.scrollHeight;
+      loadMessages(skip);
+      setTimeout(() => {
+        chatBoxRef.current.scrollTop =
+          chatBoxRef.current.scrollHeight - currentHeight;
+      }, 300);
+    }
+  };
+
+  const chatEl = chatBoxRef.current;
+  if (chatEl) chatEl.addEventListener("scroll", handleScroll);
+  return () => chatEl && chatEl.removeEventListener("scroll", handleScroll);
+}, [skip, hasMore, loadMessages, otherUser?._id]);
 
   // --- Sending ---
-  const handleSend = () => {
-    if (!input.trim()) return;
+ const handleSend = () => {
+  if (!input.trim()) return;
 
-    const msg = {
-      id: `${Date.now()}-${Math.random()}`,
-      senderId: user._id,
-      receiverId: otherUser._id,
-      message: input,
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
-    const convId =
-      user._id < otherUser._id
-        ? `${user._id}_${otherUser._id}`
-        : `${otherUser._id}_${user._id}`;
-    msg.conversationId = convId;
-
-    socket.emit("chat_message", msg);
-    // setMessages((prev) => [...prev, msg]);
-    setInput("");
+  const msg = {
+    id: `${Date.now()}-${Math.random()}`, // local temp id
+    senderId: user._id,
+    receiverId: otherUser._id,
+    message: input,
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    timestamp: new Date().toISOString(),
   };
+
+  const convId =
+    user._id < otherUser._id
+      ? `${user._id}_${otherUser._id}`
+      : `${otherUser._id}_${user._id}`;
+  msg.conversationId = convId;
+
+  // mark that user sent — this will be used by the auto-scroll effect
+  lastAction.current = "sent";
+
+  // append immediately so UI scrolls to latest (dedupe later in socket handler)
+  // setMessages((prev) => {
+  //   // avoid accidentally adding the same temp id twice
+  //   if (prev.some((m) => (m.id && m.id === msg.id) || (m._id && msg._id && m._id === msg._id)))
+  //     return prev;
+  //   return [...prev, msg];
+  // });
+
+  socket.emit("chat_message", msg);
+  setInput("");
+};
+
   // useEffect(() => {
   //   // create audio once
   //   audioRef.current = new Audio("/sounds/notify.mp3");
@@ -221,6 +357,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
           ? `${user._id}_${otherUser._id}`
           : `${otherUser._id}_${user._id}`;
       msg.conversationId = convId;
+lastAction.current = "sent";
 
       socket.emit("chat_message", msg);
       // setMessages((prev) => [...prev, msg]);
@@ -273,14 +410,22 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
       <div className="flex flex-1 overflow-hidden">
         {/* Messages (left) */}
         <div className="flex-1 flex flex-col">
-          <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white">
+          <div
+          ref={chatBoxRef}
+          className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white">
+            {isLoading && (
+  <div className="flex justify-center py-2">
+    <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+  </div>
+)}
             {messages.map((msg) => (
-              <div
-                key={msg._id || msg.id}
-                className={`flex flex-col ${
-                  msg.senderId === user._id ? "items-end" : "items-start"
-                }`}
-              >
+  <div
+    key={`${msg._id || msg.id}-${msg.timestamp || msg.time || Math.random()}`}
+    className={`flex flex-col ${
+      msg.senderId === user._id ? "items-end" : "items-start"
+    }`}
+  >
+
                 {/* --- TEXT ONLY gets bg --- */}
                 {msg.message && (
                   <div
@@ -389,7 +534,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
 
         {/* Attachments (right) */}
         <div className="w-80 border-l bg-gray-50">
-          <Attachments messages={messages} onPreview={setPreview} />
+          <Attachments messages={[...messages, ...allAttachments]} onPreview={setPreview} />
         </div>
       </div>
 

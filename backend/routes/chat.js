@@ -177,7 +177,43 @@ router.get("/conversations/:userId", async (req, res) => {
   }
 });
 
+router.get("/attachments/:userId/:receiverId", async (req, res) => {
+  try {
+    const { userId, receiverId } = req.params;
 
+    const attachments = await Chat.find({
+      $or: [
+        { senderId: userId, receiverId },
+        { senderId: receiverId, receiverId: userId },
+      ],
+      fileUrl: { $exists: true, $ne: null },
+    }).sort({ createdAt: -1 });
+
+    res.json(attachments);
+  } catch (err) {
+    console.error("attachments fetch error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// GET all attachments between two users
+router.get("/attachments/:userId/:receiverId", async (req, res) => {
+  try {
+    const { userId, receiverId } = req.params;
+
+    const attachments = await Chat.find({
+      $or: [
+        { senderId: userId, receiverId },
+        { senderId: receiverId, receiverId: userId },
+      ],
+      fileUrl: { $exists: true, $ne: null },
+    }).sort({ createdAt: -1 });
+
+    res.json(attachments);
+  } catch (err) {
+    console.error("attachments fetch error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Get chat history between two users (keep this at bottom so param route doesn't shadow above)
 router.get("/:userId/:receiverId", async (req, res) => {
