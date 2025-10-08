@@ -7,6 +7,7 @@ import {
   Video,
   MoreVertical,
   Image,
+  ArrowLeft,
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
 import axios from "axios";
@@ -24,12 +25,16 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [preview, setPreview] = useState(null);
   const mediaInputRef = useRef(null);
   const [skip, setSkip] = useState(0);
-const [hasMore, setHasMore] = useState(true);
-const chatBoxRef = useRef(null);
-const [isLoading, setIsLoading] = useState(false);
-const [allAttachments, setAllAttachments] = useState([]);
-const lastAction = useRef("none"); // "sent" or "received"
-const prevMessageCount = useRef(0);
+  const [hasMore, setHasMore] = useState(true);
+  const chatBoxRef = useRef(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [allAttachments, setAllAttachments] = useState([]);
+  const lastAction = useRef(null); // "sent" or "received"
+  const prevMessageCount = useRef(0);
+  const [newMsgIndex, setNewMsgIndex] = useState(null);
+  const [showNewTag, setShowNewTag] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isAtBottom, setIsAtBottom] = useState(true);
 
   // const audioRef = useRef(null);
   //   const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
@@ -60,50 +65,51 @@ const prevMessageCount = useRef(0);
       console.log("Connected socket.id:", socket.id);
     });
 
-   socket.on("chat_message", (msg) => {
-  console.log("📥 Received msg:", msg);
+    socket.on("chat_message", (msg) => {
+      console.log("📥 Received msg:", msg);
 
-  // normalize file if present (keep your existing logic)
-  if (msg.file && msg.file.url && msg.file.type) {
-    msg.fileUrl = msg.file.url;
-    msg.fileType = msg.file.type;
-    msg.file.category =
-      msg.file.type.startsWith("image/") || msg.file.type.startsWith("video/")
-        ? "media"
-        : "attachment";
-  }
-
-  if (!user || !otherUser) return;
-
-  // build current conversationId
-  const convId =
-    user._id < otherUser._id
-      ? `${user._id}_${otherUser._id}`
-      : `${otherUser._id}_${user._id}`;
-
-  if (msg.conversationId === convId) {
-    setMessages((prev) => {
-      // 1) If this message matches a locally-created temp `id`, replace the temp with server msg
-      if (msg.id && prev.some((m) => m.id === msg.id)) {
-        return prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m));
+      // normalize file if present (keep your existing logic)
+      if (msg.file && msg.file.url && msg.file.type) {
+        msg.fileUrl = msg.file.url;
+        msg.fileType = msg.file.type;
+        msg.file.category =
+          msg.file.type.startsWith("image/") ||
+          msg.file.type.startsWith("video/")
+            ? "media"
+            : "attachment";
       }
 
-      // 2) If server _id already exists, do nothing
-      if (msg._id && prev.some((m) => m._id === msg._id)) {
-        return prev;
-      }
+      if (!user || !otherUser) return;
 
-      // 3) Otherwise append as usual
-      return [...prev, msg];
+      // build current conversationId
+      const convId =
+        user._id < otherUser._id
+          ? `${user._id}_${otherUser._id}`
+          : `${otherUser._id}_${user._id}`;
+
+      if (msg.conversationId === convId) {
+        setMessages((prev) => {
+          // 1) If this message matches a locally-created temp `id`, replace the temp with server msg
+          if (msg.id && prev.some((m) => m.id === msg.id)) {
+            return prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m));
+          }
+
+          // 2) If server _id already exists, do nothing
+          if (msg._id && prev.some((m) => m._id === msg._id)) {
+            return prev;
+          }
+
+          // 3) Otherwise append as usual
+          return [...prev, msg];
+        });
+
+        // Only mark 'received' when the message actually came from the OTHER user
+        // (so server echoes of our own messages won't change lastAction)
+        if (msg.senderId !== user._id) {
+          lastAction.current = "received";
+        }
+      }
     });
-
-    // Only mark 'received' when the message actually came from the OTHER user
-    // (so server echoes of our own messages won't change lastAction)
-    if (msg.senderId !== user._id) {
-      lastAction.current = "received";
-    }
-  }
-});
 
     return () => {
       socket.off("connect");
@@ -116,178 +122,220 @@ const prevMessageCount = useRef(0);
       socket.emit("join", user._id); // tell backend which user is online
     }
   }, [user, socket]);
-  
-  
- const LIMIT = 20;
 
-const loadMessages = useCallback(
-  async (skipValue = 0, replace = false) => {
+  const LIMIT = 20;
+
+  const loadMessages = useCallback(
+    async (skipValue = 0, replace = false) => {
+      if (!user?._id || !otherUser?._id) return;
+
+      setIsLoading(true);
+      try {
+        const res = await axios.get(
+          `${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=${LIMIT}&skip=${skipValue}`
+        );
+
+        const normalized = res.data.map((m) => {
+          if (m.fileUrl && m.fileType) {
+            return {
+              ...m,
+              file: {
+                name: m.message,
+                type: m.fileType,
+                url: m.fileUrl,
+                category:
+                  m.fileType.startsWith("image/") ||
+                  m.fileType.startsWith("video/")
+                    ? "media"
+                    : "attachment",
+              },
+              message: "",
+            };
+          }
+          return m;
+        });
+
+        // ✅ find first unread message (not sent by current user)
+        const firstUnread = normalized.findIndex(
+          (m) => m.senderId === otherUser._id && !m.isRead
+        );
+
+        if (firstUnread !== -1) {
+          setNewMsgIndex(firstUnread);
+          setShowNewTag(true);
+        } else {
+          setNewMsgIndex(null);
+          setShowNewTag(false);
+        }
+
+        setMessages((prev) => {
+          const combined = replace ? normalized : [...normalized, ...prev];
+          const unique = combined.filter(
+            (m, idx, arr) =>
+              idx ===
+              arr.findIndex(
+                (x) => x._id === m._id || (x.id && m.id && x.id === m.id)
+              )
+          );
+          return unique;
+        });
+
+        if (normalized.length < LIMIT) setHasMore(false);
+        setSkip(skipValue + normalized.length);
+      } catch (err) {
+        console.error("❌ Load chat error:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [user?._id, otherUser?._id]
+  );
+
+  // ✅ Reset state when switching between users
+  useEffect(() => {
     if (!user?._id || !otherUser?._id) return;
 
-    setIsLoading(true);
-    try {
-      const res = await axios.get(
-        `${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=${LIMIT}&skip=${skipValue}`
-      );
+    // 🔄 Reset everything to a clean slate
+    setMessages([]);
+    setAllAttachments([]);
+    setSkip(0);
+    setHasMore(true);
+    setIsLoading(false);
 
-      const normalized = res.data.map((m) => {
-        if (m.fileUrl && m.fileType) {
-          return {
-            ...m,
-            file: {
-              name: m.message,
-              type: m.fileType,
-              url: m.fileUrl,
-              category:
-                m.fileType.startsWith("image/") ||
-                m.fileType.startsWith("video/")
-                  ? "media"
-                  : "attachment",
-            },
-            message: "",
-          };
-        }
-        return m;
-      });
+    // ⏳ Small delay ensures state resets before fetching
+    setTimeout(() => {
+      loadMessages(0, true);
+    }, 50);
+  }, [user?._id, otherUser?._id, loadMessages]);
 
-      setMessages((prev) => {
-        const combined = replace ? normalized : [...normalized, ...prev];
-        const unique = combined.filter(
-          (m, idx, arr) =>
-            idx ===
-            arr.findIndex(
-              (x) => x._id === m._id || (x.id && m.id && x.id === m.id)
-            )
+  // ✅ Load attachments (always visible)
+  useEffect(() => {
+    if (!user?._id || !otherUser?._id) return;
+
+    axios
+      .get(`${API_URL}/api/chats/attachments/${user._id}/${otherUser._id}`)
+      .then((res) => {
+        const normalized = res.data.map((m) => {
+          if (m.file && m.file.url && m.file.type) {
+            return {
+              ...m,
+              fileUrl: m.file.url,
+              fileType: m.file.type,
+              file: {
+                ...m.file,
+                category:
+                  m.file.type.startsWith("image/") ||
+                  m.file.type.startsWith("video/")
+                    ? "media"
+                    : "attachment",
+              },
+            };
+          }
+          return m;
+        });
+        const attachmentsOnly = normalized.filter(
+          (m) => m.fileUrl && m.fileType
         );
-        return unique;
-      });
+        setAllAttachments(attachmentsOnly);
+      })
+      .catch((err) => console.error("❌ Attachments fetch failed:", err));
+  }, [user?._id, otherUser?._id]);
 
-      if (normalized.length < LIMIT) setHasMore(false);
-      setSkip(skipValue + normalized.length);
-    } catch (err) {
-      console.error("❌ Load chat error:", err);
-    } finally {
-      setIsLoading(false);
+  // 3️⃣ Auto-scroll when sending messages
+  useEffect(() => {
+    const newMsgAdded = messages.length > prevMessageCount.current;
+    if (!newMsgAdded) return;
+
+    const lastMsg = messages[messages.length - 1];
+
+    // scroll automatically if user is at bottom OR just sent a message
+    if (isAtBottom || lastAction.current === "sent") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      setShowNewTag(false);
+      setUnreadCount(0);
+    } else if (lastMsg?.senderId !== user._id) {
+      // message came from someone else while scrolled up
+      setShowNewTag(true);
+      setUnreadCount((prev) => Math.min(prev + 1, 9));
     }
-  },
-  [user?._id, otherUser?._id]
-);
 
-// ✅ Reset state when switching between users
-useEffect(() => {
-  if (!user?._id || !otherUser?._id) return;
+    prevMessageCount.current = messages.length;
+  }, [messages, isAtBottom, user._id]);
 
-  // 🔄 Reset everything to a clean slate
-  setMessages([]);
-  setAllAttachments([]);
-  setSkip(0);
-  setHasMore(true);
-  setIsLoading(false);
+  // 4️⃣ Infinite scroll
+  useEffect(() => {
+    const handleScroll = () => {
+      if (!chatBoxRef.current || !hasMore) return;
+      if (chatBoxRef.current.scrollTop === 0) {
+        const currentHeight = chatBoxRef.current.scrollHeight;
+        loadMessages(skip);
+        setTimeout(() => {
+          chatBoxRef.current.scrollTop =
+            chatBoxRef.current.scrollHeight - currentHeight;
+        }, 300);
+      }
+    };
 
-  // ⏳ Small delay ensures state resets before fetching
-  setTimeout(() => {
-    loadMessages(0, true);
-  }, 50);
-}, [user?._id, otherUser?._id, loadMessages]);
+    const chatEl = chatBoxRef.current;
+    if (chatEl) chatEl.addEventListener("scroll", handleScroll);
+    return () => chatEl && chatEl.removeEventListener("scroll", handleScroll);
+  }, [skip, hasMore, loadMessages, otherUser?._id]);
 
-// ✅ Load attachments (always visible)
-useEffect(() => {
-  if (!user?._id || !otherUser?._id) return;
-
-  axios
-    .get(`${API_URL}/api/chats/attachments/${user._id}/${otherUser._id}`)
-    .then((res) => {
-      const normalized = res.data.map((m) => {
-        if (m.file && m.file.url && m.file.type) {
-          return {
-            ...m,
-            fileUrl: m.file.url,
-            fileType: m.file.type,
-            file: {
-              ...m.file,
-              category:
-                m.file.type.startsWith("image/") ||
-                m.file.type.startsWith("video/")
-                  ? "media"
-                  : "attachment",
-            },
-          };
-        }
-        return m;
-      });
-      const attachmentsOnly = normalized.filter(
-        (m) => m.fileUrl && m.fileType
-      );
-      setAllAttachments(attachmentsOnly);
-    })
-    .catch((err) => console.error("❌ Attachments fetch failed:", err));
-}, [user?._id, otherUser?._id]);
-
-
-
- // 3️⃣ Auto-scroll when sending messages
-useEffect(() => {
-  if (lastAction.current === "sent") {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }
-  prevMessageCount.current = messages.length;
-}, [messages]);
-
-// 4️⃣ Infinite scroll
-useEffect(() => {
+  useEffect(() => {
   const handleScroll = () => {
-    if (!chatBoxRef.current || !hasMore) return;
-    if (chatBoxRef.current.scrollTop === 0) {
-      const currentHeight = chatBoxRef.current.scrollHeight;
-      loadMessages(skip);
-      setTimeout(() => {
-        chatBoxRef.current.scrollTop =
-          chatBoxRef.current.scrollHeight - currentHeight;
-      }, 300);
-    }
+    if (!chatBoxRef.current) return;
+    const el = chatBoxRef.current;
+
+    // near bottom
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
+    setIsAtBottom(atBottom);
+    
   };
 
   const chatEl = chatBoxRef.current;
-  if (chatEl) chatEl.addEventListener("scroll", handleScroll);
-  return () => chatEl && chatEl.removeEventListener("scroll", handleScroll);
-}, [skip, hasMore, loadMessages, otherUser?._id]);
+  chatEl?.addEventListener("scroll", handleScroll);
+  return () => chatEl?.removeEventListener("scroll", handleScroll);
+}, []);
 
   // --- Sending ---
- const handleSend = () => {
-  if (!input.trim()) return;
+  const handleSend = () => {
+    if (!input.trim()) return;
 
-  const msg = {
-    id: `${Date.now()}-${Math.random()}`, // local temp id
-    senderId: user._id,
-    receiverId: otherUser._id,
-    message: input,
-    time: new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    timestamp: new Date().toISOString(),
+    setShowNewTag(false); // ✅ hide tag when you send a message
+    setNewMsgIndex(null);
+
+    const msg = {
+      id: `${Date.now()}-${Math.random()}`, // local temp id
+      senderId: user._id,
+      receiverId: otherUser._id,
+      message: input,
+      time: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      timestamp: new Date().toISOString(),
+    };
+
+    const convId =
+      user._id < otherUser._id
+        ? `${user._id}_${otherUser._id}`
+        : `${otherUser._id}_${user._id}`;
+    msg.conversationId = convId;
+
+    // mark that user sent — this will be used by the auto-scroll effect
+    lastAction.current = "sent";
+
+    // append immediately so UI scrolls to latest (dedupe later in socket handler)
+    // setMessages((prev) => {
+    //   // avoid accidentally adding the same temp id twice
+    //   if (prev.some((m) => (m.id && m.id === msg.id) || (m._id && msg._id && m._id === msg._id)))
+    //     return prev;
+    //   return [...prev, msg];
+    // });
+
+    socket.emit("chat_message", msg);
+    setInput("");
   };
-
-  const convId =
-    user._id < otherUser._id
-      ? `${user._id}_${otherUser._id}`
-      : `${otherUser._id}_${user._id}`;
-  msg.conversationId = convId;
-
-  // mark that user sent — this will be used by the auto-scroll effect
-  lastAction.current = "sent";
-
-  // append immediately so UI scrolls to latest (dedupe later in socket handler)
-  // setMessages((prev) => {
-  //   // avoid accidentally adding the same temp id twice
-  //   if (prev.some((m) => (m.id && m.id === msg.id) || (m._id && msg._id && m._id === msg._id)))
-  //     return prev;
-  //   return [...prev, msg];
-  // });
-
-  socket.emit("chat_message", msg);
-  setInput("");
-};
 
   // useEffect(() => {
   //   // create audio once
@@ -357,7 +405,7 @@ useEffect(() => {
           ? `${user._id}_${otherUser._id}`
           : `${otherUser._id}_${user._id}`;
       msg.conversationId = convId;
-lastAction.current = "sent";
+      lastAction.current = "sent";
 
       socket.emit("chat_message", msg);
       // setMessages((prev) => [...prev, msg]);
@@ -374,9 +422,23 @@ lastAction.current = "sent";
       {/* -------- HEADER -------- */}
       <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r text-black">
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              onBack(null); // hide chat
+              setMessages([]);
+              setShowNewTag(false);
+            }}
+            className="text-gray-800 hover:text-red-500 text-xs transition-colors"
+            title="Back to Chats"
+          >
+            <ArrowLeft size={22} />
+          </button>
           <div className="relative">
             <img
-              src="https://randomuser.me/api/portraits/women/81.jpg"
+              src={
+                otherUser?.profilePic ||
+                "https://randomuser.me/api/portraits/women/81.jpg"
+              }
               alt="profile"
               className="w-10 h-10 rounded-full border-2 border-white"
             />
@@ -387,13 +449,13 @@ lastAction.current = "sent";
               }`}
             ></span>
           </div>
-          <div>
-            <div className="flex items-center gap-1">
-              <h2 className="font-semibold text-lg">
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold text-lg text-grey-800">
                 {otherUser?.fullName || "Hello there! 👋"}
               </h2>
             </div>
-            <p className="text-sm">
+            <p className="text-sm text-grey-500">
               {otherUser?.isOnline ? "Online" : "Offline"}
             </p>
           </div>
@@ -411,121 +473,127 @@ lastAction.current = "sent";
         {/* Messages (left) */}
         <div className="flex-1 flex flex-col">
           <div
-          ref={chatBoxRef}
-          className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white">
+            ref={chatBoxRef}
+            className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white"
+          >
             {isLoading && (
-  <div className="flex justify-center py-2">
-    <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-  </div>
-)}
-            {messages.map((msg) => (
-  <div
-    key={`${msg._id || msg.id}-${msg.timestamp || msg.time || Math.random()}`}
-    className={`flex flex-col ${
-      msg.senderId === user._id ? "items-end" : "items-start"
-    }`}
-  >
-
-                {/* --- TEXT ONLY gets bg --- */}
-                {msg.message && (
-                  <div
-                    className={`px-4 py-2 rounded-lg text-sm max-w-[80%] break-words ${
-                      msg.senderId?.toString() === user._id?.toString()
-                        ? "bg-blue-500 text-white rounded-br-none"
-                        : "bg-gray-200 text-gray-800 rounded-bl-none"
-                    }`}
-                  >
-                    {msg.message}
+              <div className="flex justify-center py-2">
+                <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+              </div>
+            )}
+            {messages.map((msg, idx) => (
+              <React.Fragment key={`${msg._id || msg.id}-${idx}`}>
+                {showNewTag && newMsgIndex === idx && (
+                  <div className="text-center text-gray-500 text-xs my-2">
+                    — New Messages —
                   </div>
                 )}
+                <div
+                  className={`flex flex-col ${
+                    msg.senderId === user._id ? "items-end" : "items-start"
+                  }`}
+                >
+                  {/* --- TEXT ONLY gets bg --- */}
+                  {msg.message && (
+                    <div
+                      className={`px-4 py-2 rounded-lg text-sm max-w-[80%] break-words ${
+                        msg.senderId?.toString() === user._id?.toString()
+                          ? "bg-blue-500 text-white rounded-br-none"
+                          : "bg-gray-200 text-gray-800 rounded-bl-none"
+                      }`}
+                    >
+                      {msg.message}
+                    </div>
+                  )}
 
-                {/* --- FILES / MEDIA (no bg bubble, styled separately) --- */}
-                {msg.file && (
-                  <div className="mt-1">
-                    {/* 🖼️ Image */}
-                    {msg.file.type?.startsWith("image/") && (
-                      <img
-                        src={msg.file.data || msg.file.url}
-                        alt={msg.file.name}
-                        className="w-40 h-40 object-cover rounded-lg cursor-pointer"
-                        onClick={() =>
-                          setPreview({
-                            type: "image",
-                            src: msg.file.data || msg.file.url,
-                            name: msg.file.name,
-                          })
-                        }
-                      />
-                    )}
-
-                    {/* 🎞️ Video */}
-                    {msg.file.type?.startsWith("video/") && (
-                      <video
-                        src={msg.file.data || msg.file.url}
-                        className="w-40 rounded-lg cursor-pointer"
-                        onClick={() =>
-                          setPreview({
-                            type: "video",
-                            src: msg.file.data || msg.file.url,
-                            name: msg.file.name,
-                          })
-                        }
-                      />
-                    )}
-
-                    {/* 🎵 Audio file (as attachment) */}
-                    {msg.file.type?.startsWith("audio/") && (
-                      <div className="flex items-center gap-3 bg-gray-100 p-2 rounded-lg shadow-sm max-w-[260px]">
-                        <div className="text-xl">🎵</div>
-                        <audio
-                          controls
+                  {/* --- FILES / MEDIA (no bg bubble, styled separately) --- */}
+                  {msg.file && (
+                    <div className="mt-1">
+                      {/* 🖼️ Image */}
+                      {msg.file.type?.startsWith("image/") && (
+                        <img
                           src={msg.file.data || msg.file.url}
-                          className="flex-1"
+                          alt={msg.file.name}
+                          className="w-40 h-40 object-cover rounded-lg cursor-pointer"
+                          onClick={() =>
+                            setPreview({
+                              type: "image",
+                              src: msg.file.data || msg.file.url,
+                              name: msg.file.name,
+                            })
+                          }
                         />
-                      </div>
-                    )}
+                      )}
 
-                    {/* 📄 Docs / PDFs */}
-                    {!msg.file.type?.startsWith("image/") &&
-                      !msg.file.type?.startsWith("video/") &&
-                      !msg.file.type?.startsWith("audio/") && (
-                        <div className="flex items-center gap-3 bg-gray-100 p-3 rounded-xl shadow-sm max-w-[280px] hover:bg-gray-200 transition">
-                          <div className="flex items-center justify-center w-10 h-10 rounded-md bg-blue-100 text-blue-600 text-lg font-bold">
-                            📄
-                          </div>
-                          <div className="flex flex-col overflow-hidden flex-1">
-                            <span className="text-sm font-medium truncate">
-                              {msg.file.name}
-                            </span>
-                            <span className="text-xs text-gray-500 truncate">
-                              {msg.file.type || "Document"}
-                            </span>
-                          </div>
-                          <a
-                            href={msg.file.data || msg.file.url}
-                            download={msg.file.name}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-blue-500 hover:text-blue-700 text-sm font-medium"
-                            title="Download"
-                          >
-                            ⬇
-                          </a>
+                      {/* 🎞️ Video */}
+                      {msg.file.type?.startsWith("video/") && (
+                        <video
+                          src={msg.file.data || msg.file.url}
+                          className="w-40 rounded-lg cursor-pointer"
+                          onClick={() =>
+                            setPreview({
+                              type: "video",
+                              src: msg.file.data || msg.file.url,
+                              name: msg.file.name,
+                            })
+                          }
+                        />
+                      )}
+
+                      {/* 🎵 Audio file (as attachment) */}
+                      {msg.file.type?.startsWith("audio/") && (
+                        <div className="flex items-center gap-3 bg-gray-100 p-2 rounded-lg shadow-sm max-w-[260px]">
+                          <div className="text-xl">🎵</div>
+                          <audio
+                            controls
+                            src={msg.file.data || msg.file.url}
+                            className="flex-1"
+                          />
                         </div>
                       )}
-                  </div>
-                )}
 
-                {/* Time */}
-                <span className="text-xs text-gray-400 mt-1">
-                  {msg.timestamp
-                    ? new Date(msg.timestamp).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : ""}
-                </span>
-              </div>
+                      {/* 📄 Docs / PDFs */}
+                      {!msg.file.type?.startsWith("image/") &&
+                        !msg.file.type?.startsWith("video/") &&
+                        !msg.file.type?.startsWith("audio/") && (
+                          <div className="flex items-center gap-3 bg-gray-100 p-3 rounded-xl shadow-sm max-w-[280px] hover:bg-gray-200 transition">
+                            <div className="flex items-center justify-center w-10 h-10 rounded-md bg-blue-100 text-blue-600 text-lg font-bold">
+                              📄
+                            </div>
+                            <div className="flex flex-col overflow-hidden flex-1">
+                              <span className="text-sm font-medium truncate">
+                                {msg.file.name}
+                              </span>
+                              <span className="text-xs text-gray-500 truncate">
+                                {msg.file.type || "Document"}
+                              </span>
+                            </div>
+                            <a
+                              href={msg.file.data || msg.file.url}
+                              download={msg.file.name}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-500 hover:text-blue-700 text-sm font-medium"
+                              title="Download"
+                            >
+                              ⬇
+                            </a>
+                          </div>
+                        )}
+                    </div>
+                  )}
+
+                  {/* Time */}
+                  <span className="text-xs text-gray-400 mt-1">
+                    {msg.timestamp
+                      ? new Date(msg.timestamp).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : ""}
+                  </span>
+                </div>
+              </React.Fragment>
             ))}
 
             <div ref={messagesEndRef} />
@@ -534,7 +602,10 @@ lastAction.current = "sent";
 
         {/* Attachments (right) */}
         <div className="w-80 border-l bg-gray-50">
-          <Attachments messages={[...messages, ...allAttachments]} onPreview={setPreview} />
+          <Attachments
+            messages={[...messages, ...allAttachments]}
+            onPreview={setPreview}
+          />
         </div>
       </div>
 
@@ -560,7 +631,25 @@ lastAction.current = "sent";
               />
             </div>
           )}
-
+          {showNewTag && (
+            <div
+              className="absolute bottom-16 left-1/4 bg-white border shadow-lg rounded-full px-3 py-2 flex items-center gap-2 cursor-pointer hover:bg-gray-50 transition"
+              onClick={() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                setShowNewTag(false);
+                setUnreadCount(0);
+              }}
+            >
+              <span className="text-blue-600 text-sm font-medium flex items-center gap-1">
+                ↓ New
+                {unreadCount > 0 && (
+                  <span className="bg-blue-500 text-white text-xs rounded-full px-1.5 py-0.5">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
           <input
             type="text"
             placeholder="Enter your message..."
