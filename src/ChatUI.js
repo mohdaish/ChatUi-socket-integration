@@ -35,6 +35,8 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [showNewTag, setShowNewTag] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const [hasUnreadWhileClosed, setHasUnreadWhileClosed] = useState(false);
+
 
   // const audioRef = useRef(null);
   //   const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
@@ -108,7 +110,10 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
         if (msg.senderId !== user._id) {
           lastAction.current = "received";
         }
-      }
+       } else {
+      // ✅ CASE 2: message is for a different chat
+      setHasUnreadWhileClosed(true); // 🚩 mark that there are unread messages
+    }
     });
 
     return () => {
@@ -125,71 +130,89 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
 
   const LIMIT = 20;
 
-  const loadMessages = useCallback(
-    async (skipValue = 0, replace = false) => {
-      if (!user?._id || !otherUser?._id) return;
+ const loadMessages = useCallback(
+  async (skipValue = 0, replace = false,  lastReadTime = null) => {
+    if (!user?._id || !otherUser?._id) return;
 
-      setIsLoading(true);
-      try {
-        const res = await axios.get(
-          `${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=${LIMIT}&skip=${skipValue}`
+    setIsLoading(true);
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/chats/${user._id}/${otherUser._id}?limit=${LIMIT}&skip=${skipValue}`
+      );
+
+      const normalized = res.data.map((m) => {
+        if (m.fileUrl && m.fileType) {
+          return {
+            ...m,
+            file: {
+              name: m.message,
+              type: m.fileType,
+              url: m.fileUrl,
+              category:
+                m.fileType.startsWith("image/") ||
+                m.fileType.startsWith("video/")
+                  ? "media"
+                  : "attachment",
+            },
+            message: "",
+          };
+        }
+        return m;
+      });
+
+      // If your API returns newest-first, uncomment the next line:
+      // const ordered = [...normalized].reverse();
+      const ordered = normalized; // assume oldest -> newest
+
+      // Use the setState callback so we can compute the final rendered array (deduped)
+      setMessages((prev) => {
+        const combined = replace ? ordered : [...ordered, ...prev];
+
+        // preserve first occurrence order and dedupe by _id or local id
+        const unique = combined.filter((m, idx, arr) =>
+          idx ===
+          arr.findIndex(
+            (x) =>
+              (x._id && m._id && x._id === m._id) ||
+              (x.id && m.id && x.id === m.id)
+          )
         );
 
-        const normalized = res.data.map((m) => {
-          if (m.fileUrl && m.fileType) {
-            return {
-              ...m,
-              file: {
-                name: m.message,
-                type: m.fileType,
-                url: m.fileUrl,
-                category:
-                  m.fileType.startsWith("image/") ||
-                  m.fileType.startsWith("video/")
-                    ? "media"
-                    : "attachment",
-              },
-              message: "",
-            };
-          }
-          return m;
-        });
+        let firstUnreadIndex = null;
 
-        // ✅ find first unread message (not sent by current user)
-        const firstUnread = normalized.findIndex(
-          (m) => m.senderId === otherUser._id && !m.isRead
-        );
-
-        if (firstUnread !== -1) {
-          setNewMsgIndex(firstUnread);
-          setShowNewTag(true);
+        // 👇 LocalStorage-based check
+        if (lastReadTime) {
+          firstUnreadIndex = unique.findIndex(
+            (m) =>
+              m.senderId?.toString() === otherUser._id?.toString() &&
+              new Date(m.createdAt).getTime() > lastReadTime
+          );
         } else {
-          setNewMsgIndex(null);
-          setShowNewTag(false);
+          // fallback to normal unread flag
+          firstUnreadIndex = unique.findIndex(
+            (m) =>
+              m.senderId?.toString() === otherUser._id?.toString() &&
+              m.isRead === false
+          );
         }
 
-        setMessages((prev) => {
-          const combined = replace ? normalized : [...normalized, ...prev];
-          const unique = combined.filter(
-            (m, idx, arr) =>
-              idx ===
-              arr.findIndex(
-                (x) => x._id === m._id || (x.id && m.id && x.id === m.id)
-              )
-          );
-          return unique;
-        });
+        setNewMsgIndex(firstUnreadIndex !== -1 ? firstUnreadIndex : null);
+        if (firstUnreadIndex !== -1) setShowNewTag(false);
 
-        if (normalized.length < LIMIT) setHasMore(false);
-        setSkip(skipValue + normalized.length);
-      } catch (err) {
-        console.error("❌ Load chat error:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [user?._id, otherUser?._id]
-  );
+        return unique;
+      });
+
+      if (ordered.length < LIMIT) setHasMore(false);
+      setSkip(skipValue + ordered.length);
+    } catch (err) {
+      console.error("❌ Load chat error:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  },
+  [user?._id, otherUser?._id, LIMIT]
+);
+
 
   // ✅ Reset state when switching between users
   useEffect(() => {
@@ -202,10 +225,25 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
     setHasMore(true);
     setIsLoading(false);
 
+
+setNewMsgIndex(null);
+  setShowNewTag(false);
+  setUnreadCount(0);
     // ⏳ Small delay ensures state resets before fetching
-    setTimeout(() => {
-      loadMessages(0, true);
-    }, 50);
+   const lastReadKey = `lastRead_${otherUser._id}`;
+  const lastReadTime = localStorage.getItem(lastReadKey);
+  setTimeout(() => {
+    loadMessages(0, true, lastReadTime);
+     setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+    }, 300);
+  }, 50);
+
+  return () => {
+    // store read time when leaving this chat
+    localStorage.setItem(lastReadKey, Date.now());
+  };
+
   }, [user?._id, otherUser?._id, loadMessages]);
 
   // ✅ Load attachments (always visible)
@@ -262,6 +300,41 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
     prevMessageCount.current = messages.length;
   }, [messages, isAtBottom, user._id]);
 
+
+useEffect(() => {
+  if (hasUnreadWhileClosed && messages.length > 0) {
+    const firstUnread = messages.findIndex(
+      (m) => m.senderId === otherUser._id && !m.isRead
+    );
+
+    if (firstUnread !== -1) {
+      setNewMsgIndex(firstUnread);
+      setShowNewTag(false);
+    }
+
+    setHasUnreadWhileClosed(false);
+  }
+}, [hasUnreadWhileClosed, messages, otherUser?._id]);
+
+
+useEffect(() => {
+  if (!chatBoxRef.current) return;
+
+  // run after paint so DOM exists
+  requestAnimationFrame(() => {
+    const root = chatBoxRef.current;
+    const dividerEl = root.querySelector("[data-divider]");
+    if (dividerEl) {
+      // center the divider so user sees context
+      dividerEl.scrollIntoView({ behavior: "auto", block: "center" });
+      return;
+    }
+    // fallback: if no divider, on initial load scroll to bottom
+    if (skip === 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+    }
+  });
+}, [messages, newMsgIndex, skip]);
   // 4️⃣ Infinite scroll
   useEffect(() => {
     const handleScroll = () => {
@@ -271,7 +344,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
         loadMessages(skip);
         setTimeout(() => {
           chatBoxRef.current.scrollTop =
-            chatBoxRef.current.scrollHeight - currentHeight;
+            chatBoxRef.current.scrollHeight - currentHeight;  
         }, 300);
       }
     };
@@ -297,13 +370,35 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   return () => chatEl?.removeEventListener("scroll", handleScroll);
 }, []);
 
+useEffect(() => {
+  if (isAtBottom) {
+    setShowNewTag(false);
+    setUnreadCount(0);
+  }
+}, [isAtBottom]);
+
+// ✅ Always scroll to bottom after first message load when opening a chat
+useEffect(() => {
+  if (!chatBoxRef.current || messages.length === 0) return;
+  if (skip > 0) return; // only initial load
+  if (newMsgIndex !== null) return; // unread divider should override auto scroll
+
+  // small timeout ensures the DOM has finished rendering all messages
+  const timer = setTimeout(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+  }, 150);
+
+  return () => clearTimeout(timer);
+}, [messages.length, otherUser?._id]);
+
+
   // --- Sending ---
   const handleSend = () => {
     if (!input.trim()) return;
 
     setShowNewTag(false); // ✅ hide tag when you send a message
     setNewMsgIndex(null);
-
+    setUnreadCount(0);
     const msg = {
       id: `${Date.now()}-${Math.random()}`, // local temp id
       senderId: user._id,
@@ -483,11 +578,11 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
             )}
             {messages.map((msg, idx) => (
               <React.Fragment key={`${msg._id || msg.id}-${idx}`}>
-                {showNewTag && newMsgIndex === idx && (
-                  <div className="text-center text-gray-500 text-xs my-2">
-                    — New Messages —
-                  </div>
-                )}
+    {newMsgIndex === idx && (
+      <div data-divider className="text-center text-gray-500 text-xs my-2">
+        — New Messages —
+      </div>
+    )}
                 <div
                   className={`flex flex-col ${
                     msg.senderId === user._id ? "items-end" : "items-start"
@@ -600,13 +695,13 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
           </div>
         </div>
 
-        {/* Attachments (right) */}
-        <div className="w-80 border-l bg-gray-50">
-          <Attachments
-            messages={[...messages, ...allAttachments]}
-            onPreview={setPreview}
-          />
-        </div>
+        {/* Right Attachments Panel — ✅ scrolls independently */}
+  <div className="w-80 border-l bg-gray-50 overflow-y-auto">
+    <Attachments
+      messages={[...messages, ...allAttachments]}
+      onPreview={setPreview}
+    />
+  </div>
       </div>
 
       {/* -------- FOOTER -------- */}

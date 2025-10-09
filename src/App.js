@@ -4,6 +4,7 @@ import Login from "./auth/Login";
 import Signup from "./auth/Signup";
 import UserList from "./components/UserList";
 import { io } from "socket.io-client";
+import Sidebar from "./components/Sidebar"
 // import Attachments from "./components/Attachments";
 
 // socket connection
@@ -66,11 +67,12 @@ function App() {
   // ----- Main Layout -----
   if (page === "app") {
     return (
-      <div className="h-screen flex bg-gray-100">
-        {/* Sidebar (static for now) */}
+      <div className="h-screen flex overflow-hidden bg-gray-100">
+       {/* ✅ Sidebar (your real one) */}
         <div className="w-1/6 border-r bg-white shadow-sm">
-          <div className="p-4 font-bold text-blue-600">MyApp</div>
-          <nav className="px-4">
+          <Sidebar onLogout={handleLogout} />
+        </div>
+          {/* <nav className="px-4">
             <ul className="space-y-2">
               <li className="text-gray-600 hover:text-blue-600 cursor-pointer">Chats</li>
               <li className="text-gray-600 hover:text-blue-600 cursor-pointer">Contacts</li>
@@ -82,11 +84,11 @@ function App() {
                 Logout
               </li>
             </ul>
-          </nav>
-        </div>
+          </nav> */}
+       
 
-        {/* User List */}
-        <div className="w-1/4 border-r bg-white">
+        {/* ✅ User List — scrollable */}
+        <div className="w-1/4 border-r bg-white ">
           <UserList
             currentUser={user}
             onSelectUser={handleSelectUser}
@@ -94,8 +96,8 @@ function App() {
           />
         </div>
 
-        {/* Chat Section */}
-        <div className="flex-1 border-r bg-white">
+        {/* ✅ Chat section — fixed in place */}
+        <div className="flex-1 border-r bg-white flex flex-col">
           {selectedUser ? (
             <ChatUI
               user={user}
@@ -104,29 +106,13 @@ function App() {
               onBack={() => setSelectedUser(null)}
             />
           ) : (
-            <div className="h-full flex items-center justify-center text-gray-400">
+            <div className="flex-1 flex items-center justify-center text-gray-400">
               Select a user to start chatting
             </div>
           )}
         </div>
 
-        {/* Attachments */}
-        {/* <div className="w-1/4 bg-gray-50 p-4 border-l">
-          <h3 className="text-lg font-semibold text-gray-700 mb-3">Attachments</h3>
-          {messages.length > 0 ? (
-            <ul className="space-y-2">
-              {messages
-                .filter((msg) => msg.type === "file" || msg.type === "image")
-                .map((msg, idx) => (
-                  <li key={idx} className="flex items-center gap-2 p-2 bg-white rounded shadow">
-                    <span className="text-sm text-gray-600 truncate">{msg.fileName || "File"}</span>
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-gray-500">No attachments yet</p>
-          )}
-        </div> */}
+        
       </div>
     );
   }

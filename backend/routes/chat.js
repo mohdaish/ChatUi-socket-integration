@@ -19,7 +19,6 @@ cloudinary.config({
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
-console.log("🧩 Cloudinary runtime config:", cloudinary.config());
 // ✅ Setup Cloudinary storage
 const storage = new CloudinaryStorage({
   cloudinary,
@@ -52,7 +51,6 @@ router.post("/upload", upload.single("file"), (req, res) => {
 router.post("/markAsRead", async (req, res) => {
   try {
     const { senderId, receiverId } = req.body;
-    console.log("📩 markAsRead called:", { senderId, receiverId });
 
     if (!senderId || !receiverId) {
       return res.status(400).json({ error: "senderId and receiverId are required" });
@@ -177,24 +175,7 @@ router.get("/conversations/:userId", async (req, res) => {
   }
 });
 
-router.get("/attachments/:userId/:receiverId", async (req, res) => {
-  try {
-    const { userId, receiverId } = req.params;
 
-    const attachments = await Chat.find({
-      $or: [
-        { senderId: userId, receiverId },
-        { senderId: receiverId, receiverId: userId },
-      ],
-      fileUrl: { $exists: true, $ne: null },
-    }).sort({ createdAt: -1 });
-
-    res.json(attachments);
-  } catch (err) {
-    console.error("attachments fetch error:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
 // GET all attachments between two users
 router.get("/attachments/:userId/:receiverId", async (req, res) => {
   try {

@@ -20,7 +20,7 @@ export default function UserList({
   const [lastMessages, setLastMessages] = useState({});
   const [unreadCounts, setUnreadCounts] = useState({});
   const [selectedUser, setSelectedUser] = useState(null);
-
+  const [searchTerm, setSearchTerm] = useState("");
   // --- Online users sync ---
   useEffect(() => {
     if (currentUser?._id) {
@@ -169,6 +169,11 @@ export default function UserList({
       return tB - tA;
     });
 
+    // ✅ Filter users by search term
+  const filteredUsers = mergedUsers.filter((user) =>
+    user.fullName?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   // --- When user selects a chat ---
   const handleSelectUser = async (user) => {
     onSelectUser(user);
@@ -230,6 +235,7 @@ export default function UserList({
           <input
             type="text"
             placeholder="Search contacts"
+             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-10 pr-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <svg
@@ -252,7 +258,8 @@ export default function UserList({
       {/* User List */}
       <div className="max-h-[610px] overflow-y-auto">
         <ul className="divide-y divide-gray-200">
-          {mergedUsers.map((user) => (
+         {filteredUsers.length > 0 ? (
+            filteredUsers.map((user) => (
             <li
               key={user._id}
               onClick={() => handleSelectUser(user)}
@@ -313,7 +320,12 @@ export default function UserList({
                 )}
               </div>
             </li>
-          ))}
+             ))
+          ) : (
+            <li className="text-center text-gray-500 py-4">
+              No contacts found
+            </li>
+          )}
         </ul>
       </div>
     </div>
