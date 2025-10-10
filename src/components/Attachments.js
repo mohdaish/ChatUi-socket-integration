@@ -86,7 +86,8 @@ export default function Attachments({ messages = [], onPreview }) {
         {/* Media */}
         <div>
           <h4 className="font-medium mb-2">Media ({media.length})</h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+
             {media.length ? (
               media.map((m) => {
                 const key = m._id || m.id || m.file.url;
@@ -96,7 +97,7 @@ export default function Attachments({ messages = [], onPreview }) {
                     key={key}
                     src={m.file.url}
                     alt={m.file.name}
-                    className="w-full h-32 object-cover rounded-lg cursor-pointer"
+                    className="w-full aspect-square object-cover rounded-lg cursor-pointer"
                     onClick={() =>
                       handlePreview({
                         type: "image",
@@ -109,7 +110,7 @@ export default function Attachments({ messages = [], onPreview }) {
                   <video
                     key={key}
                     src={m.file.url}
-                    className="w-full h-32 object-cover rounded-lg cursor-pointer"
+                    className="w-full aspect-square object-cover rounded-lg cursor-pointer"
                     onClick={() =>
                       handlePreview({
                         type: "video",

@@ -67,34 +67,22 @@ function App() {
   // ----- Main Layout -----
   if (page === "app") {
     return (
-      <div className="h-screen flex overflow-hidden bg-gray-100">
+      <div className="h-screen flex flex-col md:flex-row overflow-hidden bg-gray-100">
        {/* ✅ Sidebar (your real one) */}
-        <div className="w-1/6 border-r bg-white shadow-sm">
-          <Sidebar onLogout={handleLogout} />
-        </div>
-          {/* <nav className="px-4">
-            <ul className="space-y-2">
-              <li className="text-gray-600 hover:text-blue-600 cursor-pointer">Chats</li>
-              <li className="text-gray-600 hover:text-blue-600 cursor-pointer">Contacts</li>
-              <li className="text-gray-600 hover:text-blue-600 cursor-pointer">Settings</li>
-              <li
-                className="text-red-500 cursor-pointer mt-4"
-                onClick={handleLogout}
-              >
-                Logout
-              </li>
-            </ul>
-          </nav> */}
+        <div className="hidden md:block md:w-1/6 border-r bg-white shadow-sm">
+    <Sidebar onLogout={handleLogout} />
+  </div>
+          
        
 
         {/* ✅ User List — scrollable */}
-        <div className="w-1/4 border-r bg-white ">
-          <UserList
-            currentUser={user}
-            onSelectUser={handleSelectUser}
-            setMessages={setMessages}
-          />
-        </div>
+        <div className="w-full md:w-1/4 border-r bg-white">
+    <UserList
+      currentUser={user}
+      onSelectUser={handleSelectUser}
+      setMessages={setMessages}
+    />
+  </div>
 
         {/* ✅ Chat section — fixed in place */}
         <div className="flex-1 border-r bg-white flex flex-col">

@@ -218,10 +218,10 @@ export default function UserList({
   };
 
   return (
-    <div className="max-w-md mx-auto bg-white shadow-lg border">
+    <div className="w-full md:max-w-md bg-white shadow-lg border">
       {/* Header */}
       <div className="px-4 py-3 border-b bg-white">
-        <div className="flex items-center gap-3 mb-4">
+        <div className="flex items-center gap-3 mb-4 flex-wrap sm:flex-nowrap">
           <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">
             {currentUser.fullName?.charAt(0).toUpperCase()}
           </div>
@@ -256,7 +256,8 @@ export default function UserList({
       </div>
 
       {/* User List */}
-      <div className="max-h-[610px] overflow-y-auto">
+      <div className="max-h-[calc(100vh-150px)] overflow-y-auto sm:max-h-[610px]">
+
         <ul className="divide-y divide-gray-200">
          {filteredUsers.length > 0 ? (
             filteredUsers.map((user) => (

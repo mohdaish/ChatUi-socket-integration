@@ -696,7 +696,8 @@ useEffect(() => {
         </div>
 
         {/* Right Attachments Panel — ✅ scrolls independently */}
-  <div className="w-80 border-l bg-gray-50 overflow-y-auto">
+<div className="w-full lg:w-1/3 border-t lg:border-l bg-gray-50 overflow-y-auto">
+
     <Attachments
       messages={[...messages, ...allAttachments]}
       onPreview={setPreview}

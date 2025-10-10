@@ -1,8 +1,10 @@
 import React from "react";
+import { Power } from "lucide-react";
 
 export default function Sidebar({ onLogout }) {
   return (
-    <div className="h-full flex flex-col justify-between p-4">
+    <div className="h-full flex flex-col justify-between p-4 min-w-[220px] md:min-w-[250px] overflow-y-auto">
+
       {/* Top Section */}
       <div>
         {/* Logo Section */}
@@ -59,7 +61,7 @@ export default function Sidebar({ onLogout }) {
             className="text-gray-600 hover:text-red-500 transition-colors"
             title="Logout"
           >
-            ⏻
+            <Power className="w-5 h-5" />
           </button>
         </div>
       </div>
