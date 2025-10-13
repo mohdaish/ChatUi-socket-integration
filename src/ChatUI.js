@@ -591,11 +591,17 @@ useEffect(() => {
                   {/* --- TEXT ONLY gets bg --- */}
                   {msg.message && (
                     <div
-                      className={`px-4 py-2 rounded-lg text-sm max-w-[80%] break-words ${
+                      className={`px-4 py-2 rounded-lg text-sm  max-w-[75%] whitespace-pre-wrap break-all overflow-hidden ${
                         msg.senderId?.toString() === user._id?.toString()
                           ? "bg-blue-500 text-white rounded-br-none"
                           : "bg-gray-200 text-gray-800 rounded-bl-none"
                       }`}
+                       style={{
+    wordBreak: "break-word",
+    overflowWrap: "break-word",
+    wordWrap: "break-word",
+  }}
+
                     >
                       {msg.message}
                     </div>
