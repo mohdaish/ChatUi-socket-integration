@@ -36,6 +36,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [hasUnreadWhileClosed, setHasUnreadWhileClosed] = useState(false);
+const [showAttachments, setShowAttachments] = useState(false);
 
 
   // const audioRef = useRef(null);
@@ -515,7 +516,7 @@ useEffect(() => {
   return (
     <div className="flex flex-col h-full w-full bg-white">
       {/* -------- HEADER -------- */}
-      <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r text-black">
+      <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-white to-gray-50 text-black flex-wrap">
         <div className="flex items-center gap-3">
           <button
             onClick={() => {
@@ -559,7 +560,15 @@ useEffect(() => {
         <div className="flex items-center gap-4">
           <Phone size={22} className="cursor-pointer hover:text-blue-200" />
           <Video size={22} className="cursor-pointer hover:text-blue-200" />
-          <MoreVertical size={22} className="cursor-pointer" />
+          {/* Shown only on mobile */}
+ <MoreVertical
+        size={22}
+        className="cursor-pointer block"
+        onClick={() => {
+          if (window.innerWidth <= 1024) setShowAttachments(true);
+        }}
+      />
+
         </div>
       </div>
 
@@ -701,14 +710,38 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Right Attachments Panel — ✅ scrolls independently */}
-<div className="w-full lg:w-1/3 border-t lg:border-l bg-gray-50 overflow-y-auto">
+        {/* -------- Attachments Sidebar (always visible on lg+) -------- */}
+<div className="hidden lg:block w-1/3 xl:w-1/3 border-l bg-gray-50 overflow-y-auto">
+  <Attachments
+    messages={[...messages, ...allAttachments]}
+    onPreview={setPreview}
+  />
+</div>
 
-    <Attachments
-      messages={[...messages, ...allAttachments]}
-      onPreview={setPreview}
-    />
+{/* -------- Slide-over for mobile & tablet (≤1024px) -------- */}
+{showAttachments && window.innerWidth <= 1024 && (
+  <div className="fixed inset-0 z-50 bg-black bg-opacity-40 lg:hidden">
+    <div className="absolute right-0 top-0 w-4/5 h-full bg-white shadow-lg flex flex-col">
+      <div className="flex items-center justify-between p-3 border-b">
+        <button
+          className="text-gray-600 hover:text-black"
+          onClick={() => setShowAttachments(false)}
+          title="Go Back"
+        >
+          ✕
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <Attachments
+          messages={[...messages, ...allAttachments]}
+          onPreview={setPreview}
+        />
+      </div>
+    </div>
   </div>
+)}
+
+
       </div>
 
       {/* -------- FOOTER -------- */}
