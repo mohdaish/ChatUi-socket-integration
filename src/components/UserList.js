@@ -218,117 +218,116 @@ export default function UserList({
   };
 
   return (
-    <div className="w-full md:max-w-md bg-white shadow-lg border">
-      {/* Header */}
-      <div className="px-4 py-3 border-b bg-white">
-        <div className="flex items-center gap-3 mb-4 flex-wrap sm:flex-nowrap">
-          <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">
-            {currentUser.fullName?.charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <p className="font-medium">{currentUser.fullName}</p>
-            <p className="text-sm text-gray-500">Marketing Manager</p>
-          </div>
-        </div>
-
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Search contacts"
-             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <svg
-            className="w-5 h-5 absolute left-3 top-2.5 text-gray-400"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1110.5 3a7.5 7.5 0 016.15 13.65z"
-            />
-          </svg>
-        </div>
+    <div className="w-full md:max-w-md h-full flex flex-col bg-white shadow-lg border">
+  {/* -------- Header (fixed section) -------- */}
+  <div className="px-4 py-3 border-b bg-white flex-shrink-0 sticky top-0 z-10">
+    <div className="flex items-center gap-3 mb-4 flex-wrap sm:flex-nowrap">
+      <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">
+        {currentUser.fullName?.charAt(0).toUpperCase()}
       </div>
-
-      {/* User List */}
-      <div className="max-h-[calc(100vh-150px)] overflow-y-auto sm:max-h-[610px]">
-
-        <ul className="divide-y divide-gray-200">
-         {filteredUsers.length > 0 ? (
-            filteredUsers.map((user) => (
-            <li
-              key={user._id}
-              onClick={() => handleSelectUser(user)}
-              className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 ${
-                selectedUser?._id === user._id ? "bg-gray-100" : ""
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center font-bold text-gray-600">
-                    {user.fullName?.charAt(0).toUpperCase()}
-                  </div>
-                  <span
-                    className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
-                      user.isOnline ? "bg-green-500" : "bg-red-500"
-                    }`}
-                  ></span>
-                </div>
-                <div>
-                  <p className="font-medium text-gray-800">{user.fullName}</p>
-                  <p className="text-sm text-gray-500 truncate w-40">
-                    {(() => {
-                       console.log("Rendering lastMsg:", user.lastMsg);
-                      const msg = user.lastMsg;
-                      if (!msg) return "No messages yet";
-
-                      const sentByMe =
-                        msg.senderId?.toString() === currentUser._id?.toString();
-
-                      const text = msg.message?.trim();
-                      if (text) return `${sentByMe ? "You: " : ""}${text}`;
-                      if (msg.file && (msg.file.name || msg.file.type))
-                        return `${
-                          sentByMe ? "You: " : ""
-                        }${msg.file.name || "Attachment"}`;
-                      if (msg.audio)
-                        return `${sentByMe ? "You: " : ""}Voice message`;
-
-                      return "No messages yet";
-                    })()}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col items-end">
-                <span className="text-xs text-gray-400">
-                  {user.lastMsg?.timestamp
-                    ? new Date(user.lastMsg.timestamp).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : ""}
-                </span>
-
-                {user.unread > 0 && (
-                  <span className="mt-1 bg-blue-500 text-white text-xs rounded-full px-2 py-0.5">
-                    {user.unread > 9 ? "9+" : user.unread}
-                  </span>
-                )}
-              </div>
-            </li>
-             ))
-          ) : (
-            <li className="text-center text-gray-500 py-4">
-              No contacts found
-            </li>
-          )}
-        </ul>
+      <div>
+        <p className="font-medium">{currentUser.fullName}</p>
+        <p className="text-sm text-gray-500">Marketing Manager</p>
       </div>
     </div>
+
+    {/* Search bar */}
+    <div className="relative">
+      <input
+        type="text"
+        placeholder="Search contacts"
+        onChange={(e) => setSearchTerm(e.target.value)}
+        className="w-full pl-10 pr-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+      />
+      <svg
+        className="w-5 h-5 absolute left-3 top-2.5 text-gray-400"
+        xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2"
+          d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1110.5 3a7.5 7.5 0 016.15 13.65z"
+        />
+      </svg>
+    </div>
+  </div>
+
+  {/* -------- User List (scrollable) -------- */}
+  <div className="flex-1 overflow-y-auto">
+    <ul className="divide-y divide-gray-200">
+      {filteredUsers.length > 0 ? (
+        filteredUsers.map((user) => (
+          <li
+            key={user._id}
+            onClick={() => handleSelectUser(user)}
+            className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 ${
+              selectedUser?._id === user._id ? "bg-gray-100" : ""
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative">
+                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center font-bold text-gray-600">
+                  {user.fullName?.charAt(0).toUpperCase()}
+                </div>
+                <span
+                  className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
+                    user.isOnline ? "bg-green-500" : "bg-red-500"
+                  }`}
+                ></span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-gray-800 truncate">{user.fullName}</p>
+                <p className="text-sm text-gray-500 truncate w-40">
+                  {(() => {
+                    const msg = user.lastMsg;
+                    if (!msg) return "No messages yet";
+
+                    const sentByMe =
+                      msg.senderId?.toString() === currentUser._id?.toString();
+                    const text = msg.message?.trim();
+                    if (text) return `${sentByMe ? "You: " : ""}${text}`;
+                    if (msg.file && (msg.file.name || msg.file.type))
+                      return `${
+                        sentByMe ? "You: " : ""
+                      }${msg.file.name || "Attachment"}`;
+                    if (msg.audio)
+                      return `${sentByMe ? "You: " : ""}Voice message`;
+
+                    return "No messages yet";
+                  })()}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col items-end flex-shrink-0 ml-2 mb-3">
+              <span className="text-xs text-gray-400 whitespace-nowrap">
+                {user.lastMsg?.timestamp
+                  ? new Date(user.lastMsg.timestamp).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : ""}
+              </span>
+
+              {user.unread > 0 && (
+                <span className="mt-1 bg-blue-500 text-white text-xs rounded-full px-2 py-0.5">
+                  {user.unread > 9 ? "9+" : user.unread}
+                </span>
+              )}
+            </div>
+          </li>
+        ))
+      ) : (
+        <li className="text-center text-gray-500 py-4">
+          No contacts found
+        </li>
+      )}
+    </ul>
+  </div>
+</div>
+
   );
 }

@@ -3,7 +3,7 @@ import { Power } from "lucide-react";
 
 export default function Sidebar({ onLogout }) {
   return (
-    <div className="h-full flex flex-col justify-between p-4 min-w-[220px] md:min-w-[250px] overflow-y-auto">
+    <div className="h-full min flex flex-col justify-between p-4 min-w-[220px] md:min-w-[250px]">
 
       {/* Top Section */}
       <div>

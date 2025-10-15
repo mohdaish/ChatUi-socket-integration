@@ -514,9 +514,11 @@ useEffect(() => {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-white">
+    <div className="flex flex-col   h-full w-full bg-white overflow-hidden ">
+      {/* <div className="flex flex-col h-full w-full bg-white overflow-hidden" style={{ minHeight: '100vh' }}> */}
+
       {/* -------- HEADER -------- */}
-      <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-white to-gray-50 text-black flex-wrap">
+      <div className="flex items-center justify-between p-4 border-b bg-gradient-to-r from-white to-gray-50 text-black">
         <div className="flex items-center gap-3">
           <button
             onClick={() => {
@@ -545,9 +547,9 @@ useEffect(() => {
               }`}
             ></span>
           </div>
-          <div className="flex flex-col">
+          <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="font-semibold text-lg text-grey-800">
+              <h2 className="font-semibold text-lg text-grey-800 truncate max-w-[150px] sm:max-w-[200px] md:max-w-[250px]">
                 {otherUser?.fullName || "Hello there! 👋"}
               </h2>
             </div>
@@ -557,7 +559,7 @@ useEffect(() => {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 shrink-0">
           <Phone size={22} className="cursor-pointer hover:text-blue-200" />
           <Video size={22} className="cursor-pointer hover:text-blue-200" />
           {/* Shown only on mobile */}
@@ -575,10 +577,10 @@ useEffect(() => {
       {/* -------- MAIN AREA -------- */}
       <div className="flex flex-1 overflow-hidden">
         {/* Messages (left) */}
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-h-0">
           <div
             ref={chatBoxRef}
-            className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white"
+            className="p-4 flex-1 overflow-y-auto flex flex-col gap-3 bg-white min-h-0"
           >
             {isLoading && (
               <div className="flex justify-center py-2">
@@ -624,7 +626,7 @@ useEffect(() => {
                         <img
                           src={msg.file.data || msg.file.url}
                           alt={msg.file.name}
-                          className="w-40 h-40 object-cover rounded-lg cursor-pointer"
+                          className="w-40 h-auto object-cover rounded-lg cursor-pointer"
                           onClick={() =>
                             setPreview({
                               type: "image",
@@ -726,7 +728,7 @@ useEffect(() => {
         <button
           className="text-gray-600 hover:text-black"
           onClick={() => setShowAttachments(false)}
-          title="Go Back"
+          title="Close"
         >
           ✕
         </button>
@@ -866,5 +868,6 @@ useEffect(() => {
         </div>
       </div>
     </div>
+  // </div>
   );
 }

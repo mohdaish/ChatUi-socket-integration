@@ -67,24 +67,24 @@ function App() {
   }
 
   // ----- Main Layout -----
-  if (page === "app") {
-     return (
+  // ----- Main Layout -----
+if (page === "app") {
+  return (
     <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
       {/* ---------- HEADER (Visible on small screens) ---------- */}
-      <div className="flex items-center justify-between bg-white p-3 border-b lg:hidden">
+      <div className="flex overflow-hidden items-center justify-between bg-white p-3 border-b lg:hidden">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className="p-2 rounded-md hover:bg-gray-100"
         >
           <Menu className="w-6 h-6 text-gray-700" />
         </button>
-      
         <div className="w-6" />
       </div>
 
       <div className="flex flex-1 overflow-hidden relative">
         {/* ---------- SIDEBAR (Desktop only) ---------- */}
-        <div className="hidden lg:block lg:w-1/6 border-r bg-white shadow-sm">
+        <div className="hidden lg:block lg:w-1/6 xl:w-1/5 border-r bg-white shadow-sm">
           <Sidebar onLogout={handleLogout} />
         </div>
 
@@ -103,34 +103,30 @@ function App() {
           ></div>
         )}
 
-        {/* ---------- MAIN AREA ---------- */}
-        <div className="flex flex-1 relative">
+        {/* ---------- MAIN CONTENT AREA ---------- */}
+        <div className="flex flex-1 overflow-hidden">
           {/* ---------- USER LIST ---------- */}
           <div
-            className={`w-full md:w-1/3 lg:w-1/4 border-r bg-white transition-all duration-300
-            ${
-              selectedUser
-                ? "hidden md:block" // hide user list on mobile if chat open
-                : "block"
-            }`}
+            className={`flex flex-col w-full sm:w-full md:w-1/3 lg:w-1/3 xl:w-1/4 border-r bg-white transition-all duration-300 
+            ${selectedUser ? "hidden md:flex" : "flex"}
+            `}
           >
-            <UserList
-              currentUser={user}
-              onSelectUser={handleSelectUser}
-              setMessages={setMessages}
-              selectedUser={selectedUser}
-            />
+            <div className="flex-1 overflow-y-auto">
+        <UserList
+          currentUser={user}
+          onSelectUser={handleSelectUser}
+          setMessages={setMessages}
+          selectedUser={selectedUser}
+        />
+      </div>
           </div>
 
           {/* ---------- CHAT PANEL ---------- */}
           <div
-            className={`absolute md:static inset-0 flex-1 bg-white transition-all duration-300
-            ${
-              selectedUser
-                ? "translate-x-0"
-                : "translate-x-full md:translate-x-0"
+            className={`flex flex-col flex-1 bg-white transition-all duration-300 ease-in-out ${
+              selectedUser ? "translate-x-0" : "translate-x-full md:translate-x-0"
             }`}
-           >
+          >
             {selectedUser ? (
               <ChatUI
                 user={user}
@@ -150,7 +146,6 @@ function App() {
   );
 }
 
-  return null;
+return null;
 }
-
 export default App;
