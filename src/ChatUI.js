@@ -15,7 +15,7 @@ import Attachments from "./components/Attachments";
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:3001";
 
-export default function ChatUI({ user, otherUser, onBack, socket }) {
+export default function ChatUI({ user, otherUser, onBack, socket, onlineUsers }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -37,7 +37,7 @@ export default function ChatUI({ user, otherUser, onBack, socket }) {
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [hasUnreadWhileClosed, setHasUnreadWhileClosed] = useState(false);
 const [showAttachments, setShowAttachments] = useState(false);
-
+const [isOtherOnline, setIsOtherOnline] = useState(false);
 
   // const audioRef = useRef(null);
   //   const [soundEnabled, setSoundEnabled] = useState(true); // optional toggle
@@ -128,7 +128,17 @@ const [showAttachments, setShowAttachments] = useState(false);
       socket.emit("join", user._id); // tell backend which user is online
     }
   }, [user, socket]);
-
+ useEffect(() => {
+    if (otherUser && onlineUsers?.length) {
+      const found = onlineUsers.some(
+        (u) => u._id?.toString() === otherUser._id?.toString()
+      );
+      setIsOtherOnline(found);
+    } else {
+      setIsOtherOnline(false);
+    }
+  }, [onlineUsers, otherUser]);
+  
   const LIMIT = 20;
 
  const loadMessages = useCallback(
@@ -543,7 +553,7 @@ useEffect(() => {
             {/* Online/Offline status dot */}
             <span
               className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
-                otherUser?.isOnline ? "bg-green-500" : "bg-red-500"
+                isOtherOnline ? "bg-green-500" : "bg-red-500"
               }`}
             ></span>
           </div>
@@ -554,7 +564,7 @@ useEffect(() => {
               </h2>
             </div>
             <p className="text-sm text-grey-500">
-              {otherUser?.isOnline ? "Online" : "Offline"}
+              {isOtherOnline ? "Online" : "Offline"}
             </p>
           </div>
         </div>
@@ -712,18 +722,22 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* -------- Attachments Sidebar (always visible on lg+) -------- */}
 <div className="hidden lg:block w-1/3 xl:w-1/3 border-l bg-gray-50 overflow-y-auto">
   <Attachments
     messages={[...messages, ...allAttachments]}
     onPreview={setPreview}
   />
 </div>
-
-{/* -------- Slide-over for mobile & tablet (≤1024px) -------- */}
 {showAttachments && window.innerWidth <= 1024 && (
-  <div className="fixed inset-0 z-50 bg-black bg-opacity-40 lg:hidden">
-    <div className="absolute right-0 top-0 w-4/5 h-full bg-white shadow-lg flex flex-col">
+  <>
+    {/* Dim the full background */}
+    <div
+      className="fixed inset-0 bg-black bg-opacity-40 z-40"
+      onClick={() => setShowAttachments(false)}
+    ></div>
+
+    {/* Right panel */}
+    <div className="fixed right-0 top-0 h-full w-4/6 bg-white shadow-lg z-50 flex flex-col transition-transform duration-300">
       <div className="flex items-center justify-between p-3 border-b">
         <button
           className="text-gray-600 hover:text-black"
@@ -732,6 +746,7 @@ useEffect(() => {
         >
           ✕
         </button>
+        
       </div>
       <div className="flex-1 overflow-y-auto">
         <Attachments
@@ -740,8 +755,9 @@ useEffect(() => {
         />
       </div>
     </div>
-  </div>
+  </>
 )}
+
 
 
       </div>

@@ -13,11 +13,11 @@ import userRoutes from "./routes/userRoutes.js";
 import User from "./models/User.js";
 import Chat from "./models/Chat.js";
 
-console.log("🔑 Cloudinary Config check:", {
-  name: process.env.CLOUDINARY_CLOUD_NAME,
-  key: process.env.CLOUDINARY_API_KEY ? "✅ loaded" : "❌ missing",
-  secret: process.env.CLOUDINARY_API_SECRET ? "✅ loaded" : "❌ missing",
-});
+// console.log("🔑 Cloudinary Config check:", {
+//   name: process.env.CLOUDINARY_CLOUD_NAME,
+//   key: process.env.CLOUDINARY_API_KEY ? "✅ loaded" : "❌ missing",
+//   secret: process.env.CLOUDINARY_API_SECRET ? "✅ loaded" : "❌ missing",
+// });
 
 // MongoDB connect
 mongoose.connect(process.env.MONGO_URI, {
@@ -63,7 +63,6 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e7,
 });
 app.set("io", io);
-
 // Socket.io logic
 io.on("connection", (socket) => {
   console.log("✅ User connected:", socket.id);
@@ -75,22 +74,42 @@ io.on("connection", (socket) => {
   });
 
   // When user logs in & sets online
- socket.on("setOnline", async (userId) => {
-  try {
-    console.log("🔌 setOnline for:", userId, "socket:", socket.id);
-socket.join(userId.toString());
-    await User.findByIdAndUpdate(userId, {
-      isOnline: true,
-      socketId: socket.id,   // ✅ save socket id
-    });
+  socket.on("setOnline", async (userId) => {
+    try {
+      console.log("🔌 setOnline for:", userId, "socket:", socket.id);
+      socket.join(userId.toString());
+      await User.findByIdAndUpdate(userId, {
+        isOnline: true,
+        socketId: socket.id, // ✅ save socket id
+      });
 
-    const users = await User.find({ isOnline: true }).select("fullName email _id isOnline");
-    io.emit("onlineUsers", users);
-  } catch (err) {
-    console.error("❌ Error in setOnline:", err);
-  }
-});
+      const users = await User.find({ isOnline: true }).select(
+        "fullName email _id isOnline"
+      );
+      io.emit("onlineUsers", users);
+    } catch (err) {
+      console.error("❌ Error in setOnline:", err);
+    }
+  });
 
+  // ✅ Step 2 — Add this block here
+  socket.on("setOffline", async (userId) => {
+    try {
+      await User.findByIdAndUpdate(userId, {
+        isOnline: false,
+        socketId: null,
+      });
+
+      console.log(`🔴 User ${userId} logged out and set offline`);
+
+      const users = await User.find({ isOnline: true }).select(
+        "fullName email _id isOnline"
+      );
+      io.emit("onlineUsers", users);
+    } catch (err) {
+      console.error("❌ Error in setOffline:", err);
+    }
+  });
 
 
   // Chat message handling

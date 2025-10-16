@@ -20,6 +20,7 @@ function App() {
   const [page, setPage] = useState("login"); // "login" | "signup" | "app"
   const [selectedUser, setSelectedUser] = useState(null);
   const [messages, setMessages] = useState([]);
+const [onlineUsers, setOnlineUsers] = useState([]);
 
   // Auto login if token exists
   useEffect(() => {
@@ -40,6 +41,43 @@ function App() {
     }
   }, [user]);
 
+  useEffect(() => {
+  if (!socket) return;
+
+  const handleUsers = (users) => {
+    console.log("📡 onlineUsers update:", users);
+    setOnlineUsers(users);
+  };
+
+  socket.on("onlineUsers", handleUsers);
+  return () => socket.off("onlineUsers", handleUsers);
+}, [socket]);
+
+
+useEffect(() => {
+  const handleBeforeUnload = () => {
+    if (socket && user?._id) {
+      socket.emit("setOffline", user._id);
+      socket.disconnect();
+    }
+  };
+
+  window.addEventListener("beforeunload", handleBeforeUnload);
+  return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+}, [socket, user]);
+
+useEffect(() => {
+  if (!socket || !user?._id) return;
+
+  socket.on("connect", () => {
+    console.log("🔄 Socket reconnected:", socket.id);
+    socket.emit("setOnline", user._id);
+  });
+
+  return () => socket.off("connect");
+}, [socket, user]);
+
+
   const handleLogin = (userId, fullName, token) => {
     const userObj = { _id: userId, fullName, token };
     sessionStorage.setItem("user", JSON.stringify(userObj));
@@ -47,11 +85,22 @@ function App() {
     setPage("app");
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("user");
-    setUser(null);
-    setPage("login");
-  };
+const handleLogout = () => {
+  if (socket && user?._id) {
+    socket.emit("setOffline", user._id);
+    setTimeout(() => socket.disconnect(), 100);
+  }
+
+  // Clear session
+  sessionStorage.removeItem("user");
+  localStorage.removeItem("user");
+  localStorage.removeItem("token");
+
+  // Reset app state
+  setUser(null);
+  setPage("login");
+};
+
 
   const handleSelectUser = (otherUser) => {
     setSelectedUser(otherUser);
@@ -67,12 +116,12 @@ function App() {
   }
 
   // ----- Main Layout -----
-  // ----- Main Layout -----
+ 
 if (page === "app") {
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
       {/* ---------- HEADER (Visible on small screens) ---------- */}
-      <div className="flex overflow-hidden items-center justify-between bg-white p-3 border-b lg:hidden">
+      <div className="flex overflow-hidden items-center justify-between bg-white p-3 border-b xl:hidden">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className="p-2 rounded-md hover:bg-gray-100"
@@ -84,21 +133,21 @@ if (page === "app") {
 
       <div className="flex flex-1 overflow-hidden relative">
         {/* ---------- SIDEBAR (Desktop only) ---------- */}
-        <div className="hidden lg:block lg:w-1/6 xl:w-1/5 border-r bg-white shadow-sm">
+        <div className="hidden xl:block xl:w-1/5 border-r bg-white shadow-sm">
           <Sidebar onLogout={handleLogout} />
         </div>
 
         {/* ---------- MOBILE SIDEBAR ---------- */}
         <div
           className={`fixed inset-y-0 left-0 z-40 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out
-          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} lg:hidden`}
+          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} xl:hidden`}
         >
           <Sidebar onLogout={handleLogout} />
         </div>
 
         {sidebarOpen && (
           <div
-            className="fixed inset-0 bg-black bg-opacity-30 z-30 lg:hidden"
+            className="fixed inset-0 bg-black bg-opacity-30 z-30 xl:hidden"
             onClick={() => setSidebarOpen(false)}
           ></div>
         )}
@@ -107,7 +156,7 @@ if (page === "app") {
         <div className="flex flex-1 overflow-hidden">
           {/* ---------- USER LIST ---------- */}
           <div
-            className={`flex flex-col w-full sm:w-full md:w-1/3 lg:w-1/3 xl:w-1/4 border-r bg-white transition-all duration-300 
+            className={`flex flex-col w-full sm:w-full md:w-1/3 lg:w-1/4 xl:w-1/4 border-r bg-white transition-all duration-300 
             ${selectedUser ? "hidden md:flex" : "flex"}
             `}
           >
@@ -117,6 +166,7 @@ if (page === "app") {
           onSelectUser={handleSelectUser}
           setMessages={setMessages}
           selectedUser={selectedUser}
+          onlineUsers={onlineUsers}
         />
       </div>
           </div>
@@ -131,6 +181,7 @@ if (page === "app") {
               <ChatUI
                 user={user}
                 otherUser={selectedUser}
+                onlineUsers={onlineUsers}
                 socket={socket}
                 onBack={() => setSelectedUser(null)}
               />
